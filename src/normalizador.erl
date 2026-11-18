@@ -1,147 +1,156 @@
 -module(normalizador).
 
-
 -export([normalizar/1, normalizar/2, convertir_numeros/1, convertir_numeros/2]).
 
-% Normaliza un texto utilizando el archivo de números predeterminado.
-% El archivo contiene las palabras numéricas y su equivalencia en cifras.
+% Normaliza un texto utilizando el archivo predeterminado de números.
 normalizar(Texto) ->
     normalizar(Texto, "data/numeros_es.txt").
 
-% Recibe el texto y la ubicación del archivo de números.
+% Proceso principal de normalización:
+% 1. Convierte todo el texto a minúsculas.
+% 2. Elimina las tildes.
+% 3. Limpia los signos de puntuación y anotaciones.
+% 4. Convierte los números escritos en palabras a cifras.
 normalizar(Texto, ArchivoNumeros) when is_list(Texto) ->
-    % Convierte todas las letras a minúsculas.
     Minusculas = string:lowercase(Texto),
-
-    % Elimina las tildes para unificar la escritura de las palabras.
     SinTildes = quitar_tildes(Minusculas),
-
-    % Elimina los signos de apertura y reemplaza los demás signos
-    % por espacios para separar correctamente las palabras.
     Limpio = limpiar_signos(SinTildes),
-
-    % Convierte los números escritos con palabras a cifras.
     convertir_numeros(Limpio, ArchivoNumeros).
 
-% Permite convertir números utilizando el archivo predeterminado.
+% Convierte los números usando el archivo predeterminado.
 convertir_numeros(Texto) ->
     convertir_numeros(Texto, "data/numeros_es.txt").
 
-% Convierte las palabras numéricas que aparecen en el texto.
+% Lee el archivo de números y comienza el proceso de conversión.
 convertir_numeros(Texto, ArchivoNumeros) ->
-    % Primero intenta cargar las equivalencias del archivo externo.
     case cargar_numeros(ArchivoNumeros) of
         {ok, Numeros} ->
-            % Divide el texto en palabras usando los espacios.
+            % Separa el texto en palabras y las procesa una por una.
             Palabras = string:tokens(Texto, " \t\n\r"),
-
-            % Recorre las palabras y convierte las que representan números.
             Resultado = convertir_lista(Palabras, Numeros, []),
 
-            % Invierte el resultado y une nuevamente las palabras
-            % para construir el texto normalizado.
+            % Une las palabras convertidas para formar nuevamente el texto.
             string:join(lists:reverse(Resultado), " ");
-
-        % Si no se puede leer el archivo, devuelve el texto original.
         {error, _} ->
+            % Si no se puede leer el archivo, devuelve el texto original.
             Texto
     end.
 
-% Lee el archivo que contiene las palabras numéricas.
+% Lee el archivo externo que contiene las palabras y sus valores numéricos.
 cargar_numeros(Archivo) ->
     case file:read_file(Archivo) of
         {ok, Binario} ->
             % Convierte el contenido del archivo a una lista de caracteres.
             Texto = unicode:characters_to_list(Binario),
 
-            % Separa el contenido en líneas.
+            % Separa el contenido por líneas.
             Lineas = string:split(Texto, "\n", all),
 
-            % Procesa las líneas que no están vacías ni son comentarios.
+            % Ignora las líneas vacías y los comentarios que comienzan con #.
             Pares = [leer_numero(string:trim(L)) || L <- Lineas,
                      string:trim(L) =/= "",
                      hd(string:trim(L)) =/= $#],
 
             % Crea un mapa con cada palabra y su valor correspondiente.
             {ok, maps:from_list([P || P <- Pares, P =/= error])};
-
-        % Devuelve el error si no se puede abrir o leer el archivo.
         Error ->
+            % Devuelve el error si no se pudo abrir o leer el archivo.
             Error
     end.
 
 % Interpreta una línea del archivo de números.
-% El formato esperado es palabra=valor.
+% El formato esperado es: palabra=valor.
 leer_numero(Line) ->
     case string:split(Line, "=", all) of
         [Palabra, ValorTxt] ->
-            % Elimina espacios innecesarios del valor.
             Valor = string:trim(ValorTxt),
 
-            % Comprueba si el valor es un número o una palabra especial.
+            % Identifica si el valor es un número o una palabra especial.
             Dato = case Valor of
                 "escala_mil" -> escala_mil;
                 "conjuncion" -> conjuncion;
                 _ ->
-                    % Intenta convertir el valor a un número entero.
                     try list_to_integer(Valor)
                     catch _:_ -> error
                     end
             end,
 
-            % Si el valor no es válido, descarta la línea.
-            % De lo contrario, devuelve la palabra y su equivalencia.
+            % Si el valor es válido, devuelve la palabra junto con su dato.
             case Dato of
                 error -> error;
                 _ -> {string:trim(Palabra), Dato}
             end;
-
-        % Si la línea no tiene el formato esperado, se descarta.
         _ -> error
     end.
 
-% Caso base: cuando no quedan palabras, termina el recorrido.
+% Recorre la lista de palabras y construye el resultado convertido.
 convertir_lista([], _Numeros, Acumulado) ->
     Acumulado;
 
-% Procesa cada palabra del texto.
-convertir_lista([Palabra | Resto], Numeros, Acumulado) ->
-    % Busca la palabra en el mapa de números.
-    case maps:find(Palabra, Numeros) of
-        % Si es un número o la escala de mil, intenta formar
-        % un número completo con las palabras siguientes.
+% Caso especial para "un".
+% Evita convertirlo a 1 cuando funciona como artículo.
+% Si después aparece otra palabra numérica, sí se procesa como parte del número.
+convertir_lista(["un", Siguiente | Resto], Numeros, Acumulado) ->
+    case maps:find(Siguiente, Numeros) of
         {ok, Valor} when is_integer(Valor); Valor =:= escala_mil ->
-            {Grupo, Pendientes} = tomar_numero([Palabra | Resto], Numeros, []),
+            convertir_numero_inicio(
+                ["un", Siguiente | Resto], Numeros, Acumulado);
+        _ ->
+            convertir_lista([Siguiente | Resto], Numeros,
+                            ["un" | Acumulado])
+    end;
+
+% Mismo tratamiento especial para "una".
+convertir_lista(["una", Siguiente | Resto], Numeros, Acumulado) ->
+    case maps:find(Siguiente, Numeros) of
+        {ok, Valor} when is_integer(Valor); Valor =:= escala_mil ->
+            convertir_numero_inicio(
+                ["una", Siguiente | Resto], Numeros, Acumulado);
+        _ ->
+            convertir_lista([Siguiente | Resto], Numeros,
+                            ["una" | Acumulado])
+    end;
+
+% Para las demás palabras, intenta identificar si comienza un número.
+convertir_lista([Palabra | Resto], Numeros, Acumulado) ->
+    convertir_numero_inicio([Palabra | Resto], Numeros, Acumulado).
+
+% Comprueba si la palabra actual pertenece al archivo de números.
+convertir_numero_inicio([Palabra | Resto], Numeros, Acumulado) ->
+    case maps:find(Palabra, Numeros) of
+        {ok, Valor} when is_integer(Valor); Valor =:= escala_mil ->
+
+            % Agrupa todas las palabras que forman un mismo número.
+            {Grupo, Pendientes} =
+                tomar_numero([Palabra | Resto], Numeros, []),
 
             % Calcula el valor numérico del grupo encontrado.
             case calcular_numero(Grupo, Numeros) of
-                % Solo acepta resultados entre 0 y 9999.
                 {ok, Numero} when Numero >= 0, Numero =< 9999 ->
-                    % Reemplaza las palabras por su equivalente en cifras.
+
+                    % Agrega el número convertido al resultado.
                     convertir_lista(Pendientes, Numeros,
                                     [integer_to_list(Numero) | Acumulado]);
-
-                % Si el grupo no forma un número válido,
-                % conserva la palabra y continúa.
                 _ ->
-                    convertir_lista(Resto, Numeros, [Palabra | Acumulado])
+                    % Si el grupo no es válido, conserva la palabra original.
+                    convertir_lista(Resto, Numeros,
+                                    [Palabra | Acumulado])
             end;
-
-        % Si la palabra no es numérica, se conserva sin cambios.
         _ ->
+            % Si no es un número, conserva la palabra sin modificar.
             convertir_lista(Resto, Numeros, [Palabra | Acumulado])
     end.
 
-% Caso base: no quedan palabras para revisar.
+% Reúne las palabras consecutivas que pertenecen a un número.
+% El acumulado guarda las palabras encontradas en orden inverso.
 tomar_numero([], _Numeros, Acumulado) ->
     {lists:reverse(Acumulado), []};
 
-% Examina las palabras consecutivas para formar un grupo numérico.
 tomar_numero([Palabra | Resto] = Todo, Numeros, Acumulado) ->
     case maps:find(Palabra, Numeros) of
 
-        % La conjunción "y" se acepta cuando ya existe
-        % una parte numérica y después viene otro número.
+        % Permite continuar después de una conjunción como "y",
+        % siempre que ya exista una parte numérica y después venga otro número.
         {ok, conjuncion} when Acumulado =/= [] ->
             case Resto of
                 [Siguiente | Pendientes] ->
@@ -156,30 +165,29 @@ tomar_numero([Palabra | Resto] = Todo, Numeros, Acumulado) ->
                     {lists:reverse(Acumulado), Todo}
             end;
 
-        % Si encuentra "mil", continúa formando el número.
+        % Si encuentra la escala de mil, la agrega al grupo.
         {ok, escala_mil} ->
             tomar_numero(Resto, Numeros, [Palabra | Acumulado]);
 
-        % Si encuentra otra palabra numérica, la agrega al grupo.
+        % Si encuentra otro valor numérico, también lo agrega.
         {ok, Valor} when is_integer(Valor) ->
             tomar_numero(Resto, Numeros, [Palabra | Acumulado]);
 
-        % Si encuentra una palabra que no pertenece al número,
-        % termina el grupo y devuelve las palabras pendientes.
+        % Si la palabra no pertenece a un número, termina el grupo.
         _ ->
             {lists:reverse(Acumulado), Todo}
     end.
 
-% Inicia el cálculo de un grupo numérico.
-% Total y Actual comienzan en cero.
+% Inicia el cálculo de un número.
+% Total guarda las cantidades acumuladas y Actual guarda el grupo actual.
 calcular_numero(Palabras, Numeros) ->
     calcular_numero(Palabras, Numeros, 0, 0).
 
-% Caso base: suma la parte acumulada al total y devuelve el resultado.
+% Cuando ya no quedan palabras, suma el total y el grupo actual.
 calcular_numero([], _Numeros, Total, Actual) ->
     {ok, Total + Actual};
 
-% Calcula el valor de cada palabra del grupo.
+% Procesa cada palabra del grupo numérico.
 calcular_numero([Palabra | Resto], Numeros, Total, Actual) ->
     case maps:find(Palabra, Numeros) of
 
@@ -187,42 +195,44 @@ calcular_numero([Palabra | Resto], Numeros, Total, Actual) ->
         {ok, conjuncion} ->
             calcular_numero(Resto, Numeros, Total, Actual);
 
-        % Cuando encuentra "mil", multiplica por mil
-        % la cantidad acumulada. Si no hay cantidad, utiliza uno.
+        % Al encontrar mil, multiplica el grupo actual por 1000.
         {ok, escala_mil} ->
             Multiplicador = case Actual of 0 -> 1; _ -> Actual end,
-            calcular_numero(Resto, Numeros, Total + Multiplicador * 1000, 0);
+            calcular_numero(Resto, Numeros,
+                            Total + Multiplicador * 1000, 0);
 
-        % Suma el valor de la palabra a la cantidad actual.
+        % Suma el valor de la palabra al grupo actual.
         {ok, Valor} when is_integer(Valor) ->
             calcular_numero(Resto, Numeros, Total, Actual + Valor);
 
-        % Indica que encontró una palabra que no es numérica.
+        % Indica que se encontró una palabra que no es numérica.
         error ->
             {error, palabra_no_numerica}
     end.
 
-% Recorre el texto carácter por carácter para quitar las tildes.
+% Recorre el texto para quitar las tildes.
 quitar_tildes([]) -> [];
-
 quitar_tildes([C | Resto]) ->
     [sin_tilde(C) | quitar_tildes(Resto)].
 
-% Reemplaza cada vocal acentuada por su versión sin tilde.
+% Reemplaza cada vocal con tilde por su equivalente sin tilde.
 sin_tilde($á) -> $a;
 sin_tilde($é) -> $e;
 sin_tilde($í) -> $i;
 sin_tilde($ó) -> $o;
 sin_tilde($ú) -> $u;
 sin_tilde($ü) -> $u;
-
-% Conserva cualquier otro carácter, incluida la ñ.
 sin_tilde(C) -> C.
 
-% Caso base: termina cuando no quedan caracteres.
+% Limpia los signos del texto.
 limpiar_signos([]) -> [];
 
-% Elimina los signos de apertura de interrogación y exclamación.
+% Cuando encuentra [, elimina la anotación que viene después.
+% Deja un espacio para separar correctamente las palabras.
+limpiar_signos([$[ | Resto]) ->
+    [$  | quitar_anotacion(Resto)];
+
+% Elimina los signos de apertura de pregunta y exclamación.
 limpiar_signos([C | Resto]) when C =:= $¿; C =:= $¡ ->
     limpiar_signos(Resto);
 
@@ -232,7 +242,13 @@ limpiar_signos([C | Resto])
        C =:= $;; C =:= $: ->
     [$  | limpiar_signos(Resto)];
 
-% Si el carácter no es un signo que deba modificarse,
-% lo conserva y continúa recorriendo el texto.
+% Conserva los demás caracteres.
 limpiar_signos([C | Resto]) ->
     [C | limpiar_signos(Resto)].
+
+% Elimina el contenido de una anotación hasta encontrar ].
+quitar_anotacion([]) -> [];
+quitar_anotacion([$] | Resto]) ->
+    limpiar_signos(Resto);
+quitar_anotacion([_ | Resto]) ->
+    quitar_anotacion(Resto).
