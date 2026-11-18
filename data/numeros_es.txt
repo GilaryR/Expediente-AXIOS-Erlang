@@ -1,4 +1,3 @@
-numeros_es.txt
 # Palabra numerica = valor. Se carga al ejecutar; no requiere recompilar.
 cero=0
 un=1
