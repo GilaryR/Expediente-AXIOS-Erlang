@@ -1,9 +1,16 @@
+
 -module(morfologia).
+
+% Funciones disponibles para otros modulos.
 -export([analizar/1, analizar/2, analizar_frase/1, analizar_frase/2]).
 
+
+% Analiza un verbo usando el archivo de reglas predeterminado.
 analizar(Verbo) ->
     analizar(Verbo, "data/reglas_morfologicas.txt").
 
+
+% Analiza el verbo y busca primero si es irregular o regular.
 analizar(VerboOriginal, ArchivoReglas) ->
     Verbo = string:lowercase(string:trim(VerboOriginal)),
     case cargar_reglas(ArchivoReglas) of
@@ -15,6 +22,8 @@ analizar(VerboOriginal, ArchivoReglas) ->
         Error -> {error, {no_se_pudieron_cargar_reglas, Error}}
     end.
 
+
+% Analiza frases con la estructura: verbo ir + a + infinitivo.
 analizar_frase(Frase) ->
     analizar_frase(Frase, "data/reglas_morfologicas.txt").
 
@@ -37,6 +46,9 @@ analizar_frase(Frase, ArchivoReglas) ->
             {error, expresion_no_reconocida}
     end.
 
+
+% Carga las reglas del archivo y separa los verbos irregulares
+% de las reglas para los verbos regulares.
 cargar_reglas(Archivo) ->
     case file:read_file(Archivo) of
         {ok, Binario} ->
@@ -54,6 +66,8 @@ cargar_reglas(Archivo) ->
             Error
     end.
 
+
+% Lee cada regla y reconoce si es irregular o de sufijo.
 leer_regla(Line) ->
     case string:split(Line, "|", all) of
         ["irregular", Forma, Lema, PersonaTxt, NumeroTxt, TiempoTxt] ->
@@ -66,6 +80,8 @@ leer_regla(Line) ->
             error
     end.
 
+
+% Convierte los textos en atomos de Erlang.
 atom("primera") -> primera;
 atom("segunda") -> segunda;
 atom("tercera") -> tercera;
@@ -75,6 +91,8 @@ atom("presente") -> presente;
 atom("pasado") -> pasado;
 atom("futuro") -> futuro.
 
+
+% Analiza los verbos regulares utilizando las reglas y el diccionario.
 analizar_regular(Verbo, Reglas, ArchivoReglas) ->
     case cargar_verbos("data/verbos_es.txt") of
         {ok, Verbos} ->
@@ -85,6 +103,8 @@ analizar_regular(Verbo, Reglas, ArchivoReglas) ->
         Error -> {error, {no_se_pudo_cargar_lista_de_verbos, Error}}
     end.
 
+
+% Carga la lista de verbos en infinitivo desde el archivo.
 cargar_verbos(Archivo) ->
     case file:read_file(Archivo) of
         {ok, Binario} ->
@@ -97,6 +117,8 @@ cargar_verbos(Archivo) ->
             Error
     end.
 
+
+% Busca la terminacion del verbo y reconstruye su infinitivo.
 buscar_regla(_Verbo, [], _Verbos) ->
     error;
 buscar_regla(Verbo, [{Terminacion, FinalInf, Persona, Numero, Tiempo} | Resto],
@@ -113,10 +135,14 @@ buscar_regla(Verbo, [{Terminacion, FinalInf, Persona, Numero, Tiempo} | Resto],
             buscar_regla(Verbo, Resto, Verbos)
     end.
 
+
+% Comprueba si el verbo termina en ar, er o ir.
 es_infinitivo(Verbo) ->
     lists:suffix("ar", Verbo) orelse
     lists:suffix("er", Verbo) orelse
     lists:suffix("ir", Verbo).
 
+
+% Construye el resultado con la informacion morfologica.
 resultado(Raiz, Persona, Numero, Tiempo) ->
     #{raiz => Raiz, persona => Persona, numero => Numero, tiempo => Tiempo}.
