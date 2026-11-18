@@ -1,4 +1,5 @@
-# Vocabulario inicial del proyecto. Una palabra por linea.
+# Es el diccionario que contiene el vocabulario de palabras 
+# en español utilizado por el corrector ortográfico de AXIOS.
 yo
 tu
 usted
