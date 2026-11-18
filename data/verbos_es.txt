@@ -1,0 +1,24 @@
+# Infinitivos regulares usados por el analizador de sufijos.
+llegar
+enviar
+esperar
+hablar
+escuchar
+visitar
+observar
+buscar
+encontrar
+viajar
+comer
+vivir
+recibir
+necesitar
+ver
+ser
+querer
+ir
+tener
+hacer
+decir
+poder
+saber
