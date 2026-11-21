@@ -1,0 +1,11 @@
+# valor|kethari|ozh|fuente
+0|vo|zu|manual-0.8
+1|ti|ois|manual-0.8
+2|ra|dav|manual-0.8
+3|sel|kru|manual-0.8
+4|mok|fem|manual-0.8
+5|pai|ulo|manual-0.8
+6|ti-vo|sab|senal-dia-7
+7||nir|manual-0.8
+8||tok|manual-0.8
+9||hev|manual-0.8
