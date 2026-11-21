@@ -26,7 +26,8 @@ convertir_numeros(Texto, ArchivoNumeros) ->
     case cargar_numeros(ArchivoNumeros) of
         {ok, Numeros} ->
             % Separa el texto en palabras y las procesa una por una.
-            Palabras = string:tokens(Texto, " \t\n\r"),
+            TextoLimpio = quitar_tildes(string:lowercase(Texto)),
+            Palabras = string:tokens(TextoLimpio, " \t\n\r"),
             Resultado = convertir_lista(Palabras, Numeros, []),
 
             % Une las palabras convertidas para formar nuevamente el texto.
