@@ -4,11 +4,11 @@ enviar
 esperar
 hablar
 escuchar
-visitar
 observar
 buscar
 encontrar
 viajar
+visitar
 comer
 vivir
 recibir
