@@ -93,7 +93,7 @@ atom("futuro") -> futuro.
 
 
 % Analiza los verbos regulares utilizando las reglas y el diccionario.
-analizar_regular(Verbo, Reglas, ArchivoReglas) ->
+analizar_regular(Verbo, Reglas, _ArchivoReglas) ->
     case cargar_verbos("data/verbos_es.txt") of
         {ok, Verbos} ->
             case buscar_regla(Verbo, Reglas, Verbos) of

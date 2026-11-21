@@ -1,31 +1,29 @@
-# Gramática inicial del español – base para semana 2
+# Gramática española para el traductor Axios
 
-Este documento es una base para el parser descendente recursivo. Debe contrastarse
-con el BNF definitivo solicitado por el profesor y ampliarse con los casos del
-proyecto durante la semana 2.
+El parser descendente recursivo implementa una gramática de frases cortas. Primero normaliza y tokeniza; después reconoce el interrogativo, la negación, el verbo y sus rasgos morfológicos, el sujeto explícito u omitido y un complemento nominal. Un término que no figura en los datos produce un rechazo explicativo y no se traduce por aproximación.
 
 ```text
-<pregunta> ::= <pregunta_si_no>
-             | <pregunta_interrogativa>
-             | <enunciado>
-
-<pregunta_si_no> ::= <sujeto_opcional> <negacion_opcional> <grupo_verbal> <complemento>
-
+<entrada> ::= <pregunta> | <enunciado>
+<pregunta> ::= <pregunta_si_no> | <pregunta_interrogativa>
+<pregunta_si_no> ::= <sujeto_opcional> <negacion_opcional> <predicado> 
 <pregunta_interrogativa> ::= <interrogativo> <sujeto_opcional>
-                             <negacion_opcional> <grupo_verbal> <complemento>
-
-<enunciado> ::= <sujeto_opcional> <negacion_opcional> <grupo_verbal> <complemento>
-
-<sujeto_opcional> ::= <sujeto> | vacio
+                             <negacion_opcional> <predicado>
+<enunciado> ::= <sujeto_opcional> <negacion_opcional> <predicado>
+<interrogativo> ::= que | cuando | donde | cuantos | quien | a quien
+<sujeto_opcional> ::= <pronombre> | <sintagma_nominal> | vacio
 <negacion_opcional> ::= no | vacio
-<grupo_verbal> ::= <verbo_conjugado>
-                 | ir a <infinitivo>
+<predicado> ::= <verbo_conjugado> <complemento>
+              | <forma_ir> a <infinitivo> <complemento>
 <complemento> ::= <sintagma_nominal> | vacio
-<sintagma_nominal> ::= <sustantivo>
-                     | <numero> <sustantivo>
-                     | <posesivo> <sustantivo>
-                     | <adjetivo> <sustantivo>
+<sintagma_nominal> ::= <numero_opcional> <posesivo_opcional>
+                       <sustantivo> <plural_opcional>
+<plural_opcional> ::= s | es | vacio
 ```
 
-Interrogativos requeridos: qué, cuándo, dónde, cuántos y quién.
-El parser debe definir cómo representa plurales, posesivos y preguntas de sí/no.
+Los interrogativos aparecen al inicio en español. `a quién` se representa como interrogativo de objeto; el interrogativo simple `quién` es de sujeto si no hay sujeto explícito. El sujeto omitido se infiere de persona y número del verbo. Los sintagmas nominales se aceptan como sujeto en construcciones copulativas e intransitivas. Los artículos se descartan porque las lenguas del manual no los tienen. La cantidad se conserva como entero y el plural como rasgo independiente.
+
+## Representación intermedia
+
+`parser_es:analizar/1` devuelve un mapa con tipo de frase, interrogativo y su rol, sujeto, negación, lema y rasgos del verbo, complemento, número, plural y posesión. Los generadores consumen este mapa, no tokens en español.
+
+El parser de esta etapa se limita a la gramática anterior y a las formas verbales contenidas en `data/reglas_morfologicas.txt`. No intenta interpretar coordinaciones ni frases subordinadas.

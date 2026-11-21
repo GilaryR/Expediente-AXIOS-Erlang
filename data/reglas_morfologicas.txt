@@ -15,6 +15,7 @@ irregular|vamos|ir|primera|plural|presente
 irregular|vais|ir|segunda|plural|presente
 irregular|van|ir|tercera|plural|presente
 irregular|vendran|venir|tercera|plural|futuro
+irregular|vendrán|venir|tercera|plural|futuro
 irregular|vendra|venir|tercera|singular|futuro
 irregular|vendre|venir|primera|singular|futuro
 irregular|vendremos|venir|primera|plural|futuro
