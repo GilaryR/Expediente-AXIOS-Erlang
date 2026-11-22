@@ -300,7 +300,7 @@ aplicar_correcciones(Termino, Filas) ->
             % Solo considera las correcciones que tienen fecha.
             Cambios = lists:sort(
                 [Cambio || Cambio = {correccion, _, Palabra, _, _, _} <- Eventos,
-                           correccion_relevante(Palabra, Termino, Filas)],
+                           correccion_relevante(Palabra, Termino, Filas)]),
 
             % Invierte los cambios para revisar primero el más reciente.
             case lists:reverse(Cambios) of
