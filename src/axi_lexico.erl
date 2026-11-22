@@ -88,4 +88,19 @@ normalizar_lengua(kethari) -> {ok, 2};
 normalizar_lengua(ozh) -> {ok, 3};
 normalizar_lengua("kethari") -> {ok, 2};
 normalizar_lengua("ozh") -> {ok, 3};
-normalizar_
+normalizar_lengua(Otra) -> {error, {lengua_no_valida, Otra}}.
+
+fila_a_mapa([E, K, O, C]) ->
+    #{es => E, kethari => K, ozh => O, categoria => C}.
+
+posesivo("nuestro", _Numero) -> "anul";
+posesivo("nuestra", _Numero) -> "anul";
+posesivo("nuestros", _Numero) -> "anul";
+posesivo("nuestras", _Numero) -> "anul";
+posesivo("mi", _Numero) -> "an";
+posesivo("mis", _Numero) -> "an";
+posesivo("tu", _Numero) -> "ul";
+posesivo("tus", _Numero) -> "ul";
+posesivo("su", _Numero) -> "ir";
+posesivo("sus", _Numero) -> "ir";
+posesivo(_, _) -> undefined.
