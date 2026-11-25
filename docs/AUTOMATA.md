@@ -1,56 +1,100 @@
-# Autómata léxico de español
+# Autómata léxico del español
 
-## Descripción
+Archivo: `src/lexer_es.erl`
 
-El archivo `lexer_es.erl` implementa manualmente un analizador léxico mediante un recorrido carácter por carácter. No utiliza generadores de analizadores como `leex`, `yecc` ni herramientas externas.
+El analizador léxico es la fase 2 del traductor. Lee la pregunta carácter por carácter y la divide en **tokens con su posición**. Es un **autómata finito determinista (AFD)** escrito a mano.
 
-El objetivo es reconocer los elementos que componen un texto en español y clasificarlos en tokens.
+## 1. Alfabeto (Σ)
 
-## Estados conceptuales
+| Clase | Caracteres |
+|---|---|
+| letra | a-z, A-Z, á é í ó ú ü ñ |
+| dígito | 0-9 |
+| espacio | espacio, tabulación, salto de línea |
+| signo | ? ! . , ; : ¿ ¡ |
+| otro | cualquier otro carácter |
 
-- **Inicio:** examina el siguiente carácter y determina qué tipo de elemento comienza.
-- **Espacio:** reconoce espacios, tabulaciones y saltos de línea. Los consume sin generar tokens.
-- **Palabra:** reconoce letras consecutivas, incluyendo vocales acentuadas, la ü y la ñ.
-- **Número:** reconoce dígitos consecutivos y los agrupa en un solo token.
-- **Signo:** reconoce signos de puntuación, interrogación y exclamación.
-- **Desconocido:** identifica caracteres que no pertenecen a los grupos anteriores.
+## 2. Tokens y patrones
 
-Estos estados se representan mediante las condiciones y llamadas recursivas de las funciones del lexer; no se utiliza una variable explícita para almacenar el estado.
+| Token | Patrón | Ejemplo de lexema |
+|---|---|---|
+| palabra | `[a-zA-Záéíóúüñ]+` | `naves` |
+| numero | `[0-9]+` | `15` |
+| signo | `[?!.,;:¿¡]` | `?` |
+| desconocido | cualquier otro carácter | `@` |
 
-## Estructura de los tokens
+Los espacios separan tokens y no producen ninguno.
 
-Cada token contiene tres elementos:
+## 3. Autómata
 
-1. Tipo: clasificación del elemento.
-2. Lexema: contenido reconocido.
-3. Posición: ubicación inicial dentro del texto.
+**M = (Q, Σ, δ, q0, F)**
 
-Las posiciones comienzan en 1 y cuentan puntos de código Unicode.
+- Q = {q0, q1, q2, q3, q4}
+- Estado inicial: q0
+- Estados de aceptación: F = {q1, q2, q3, q4}
 
-## Ejemplo
+| Estado | Significado |
+|---|---|
+| q0 | inicio |
+| q1 | palabra |
+| q2 | número |
+| q3 | signo |
+| q4 | desconocido |
 
-Entrada:
-
-`cuando llegan 15 naves?`
-
-Resultado:
-
-```erlang
-{ok, [
-    {palabra,"cuando",1},
-    {palabra,"llegan",8},
-    {numero,"15",15},
-    {palabra,"naves",18},
-    {signo,"?",23}
-]}
+```mermaid
+stateDiagram-v2
+    [*] --> q0
+    q0 --> q0: espacio
+    q0 --> q1: letra
+    q1 --> q1: letra
+    q0 --> q2: dígito
+    q2 --> q2: dígito
+    q0 --> q3: signo
+    q0 --> q4: otro
+    q1 --> [*]
+    q2 --> [*]
+    q3 --> [*]
+    q4 --> [*]
 ```
 
-## Funcionamiento
+### Tabla de transiciones (δ)
 
-El analizador comienza en la primera posición del texto. Examina cada carácter y determina a qué grupo pertenece.
+| δ | letra | dígito | espacio | signo | otro |
+|---|---|---|---|---|---|
+| → q0 | q1 | q2 | q0 | q3 | q4 |
+| \* q1 | q1 | — | — | — | — |
+| \* q2 | — | q2 | — | — | — |
+| \* q3 | — | — | — | — | — |
+| \* q4 | — | — | — | — | — |
 
-Cuando encuentra una palabra o un número, utiliza la función `tomar_mientras/3` para reunir los caracteres consecutivos que pertenecen al mismo grupo.
+→ estado inicial · \* estado de aceptación · — sin transición: se acepta el token, se guarda con su posición y se vuelve a q0 con el mismo carácter.
 
-Cuando encuentra un espacio, avanza sin crear un token. Cuando encuentra un signo o un carácter desconocido, genera el token correspondiente y continúa el recorrido.
+## 4. Ejemplo
 
-El proceso termina cuando ya no quedan caracteres por analizar y devuelve la lista de tokens en el orden original.
+Entrada: `¿Cuándo llegan 15 naves?`
+
+| Lexema | Token | Posición |
+|---|---|---|
+| ¿ | signo | 1 |
+| Cuándo | palabra | 2 |
+| llegan | palabra | 9 |
+| 15 | numero | 16 |
+| naves | palabra | 19 |
+| ? | signo | 24 |
+
+```erlang
+lexer_es:analizar("¿Cuándo llegan 15 naves?").
+{ok,[{signo,"¿",1},{palabra,"Cuándo",2},{palabra,"llegan",9},
+     {numero,"15",16},{palabra,"naves",19},{signo,"?",24}]}
+```
+
+## 5. En el código
+
+| Función | Qué hace |
+|---|---|
+| `clase/1` | Dice a qué clase de Σ pertenece cada carácter |
+| `transicion/2` | Es la tabla δ |
+| `afd/6` | Recorre la entrada guardando el estado y la posición |
+| `cerrar/4` | Guarda el token cuando no hay transición |
+
+En el traductor, el AFD se aplica al texto normalizado (para obtener las palabras) y al texto original (para saber si traía `¿` o `?`).

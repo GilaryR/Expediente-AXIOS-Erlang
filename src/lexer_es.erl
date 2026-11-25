@@ -1,96 +1,76 @@
 -module(lexer_es).
--export([analizar/1]).
+-export([analizar/1, transicion/2, clase/1]).
 
-%% Analizador léxico implementado manualmente mediante un AFD.
-%% Las posiciones indican el carácter donde comienza cada token,
-%% contando desde 1 y teniendo en cuenta los caracteres Unicode.
+%% Analizador léxico del español: autómata finito determinista (AFD)
+%% escrito a mano. No se usa leex ni ningún generador.
+%%
+%% Estados:   inicio, palabra, numero
+%% Clases de carácter: letra, digito, espacio, signo, otro
+%%
+%% Tabla de transiciones (ver docs/AUTOMATA.md):
+%%
+%%   estado \ clase | letra    | digito   | espacio | signo        | otro
+%%   ---------------+----------+----------+---------+--------------+--------------
+%%   inicio         | palabra  | numero   | inicio  | emite signo  | emite desconocido
+%%   palabra        | palabra  | numero*  | inicio* | emite signo* | emite desconocido*
+%%   numero         | palabra* | numero   | inicio* | emite signo* | emite desconocido*
+%%
+%%   (*) antes de cambiar, se cierra el token que se estaba leyendo.
+%%
+%% Cada token es {Tipo, Lexema, Posicion}. Las posiciones empiezan en 1
+%% y cuentan caracteres Unicode.
 
-%% Función principal: recibe un texto y comienza el análisis
-%% desde la posición 1, con una lista de tokens inicialmente vacía.
 analizar(Texto) when is_list(Texto) ->
-    analizar_caracteres(Texto, 1, []).
+    afd(Texto, inicio, 1, [], 0, []).
 
+%% afd(Entrada, Estado, Posicion, LexemaAlReves, InicioDelLexema, Tokens)
+afd([], Estado, _Pos, Lexema, Inicio, Tokens) ->
+    {ok, lists:reverse(cerrar(Estado, Lexema, Inicio, Tokens))};
+afd([C | Resto], Estado, Pos, Lexema, Inicio, Tokens) ->
+    case transicion(Estado, clase(C)) of
+        {seguir, Estado} ->
+            %% El carácter pertenece al mismo token.
+            afd(Resto, Estado, Pos + 1, [C | Lexema], Inicio, Tokens);
+        {nuevo, Nuevo} ->
+            %% Empieza un token nuevo (palabra o número).
+            Tokens2 = cerrar(Estado, Lexema, Inicio, Tokens),
+            afd(Resto, Nuevo, Pos + 1, [C], Pos, Tokens2);
+        {emitir, Tipo} ->
+            %% Signo o carácter desconocido: token de un solo carácter.
+            Tokens2 = cerrar(Estado, Lexema, Inicio, Tokens),
+            afd(Resto, inicio, Pos + 1, [], 0, [{Tipo, [C], Pos} | Tokens2]);
+        saltar ->
+            %% Espacio: no produce token.
+            Tokens2 = cerrar(Estado, Lexema, Inicio, Tokens),
+            afd(Resto, inicio, Pos + 1, [], 0, Tokens2)
+    end.
 
-%% Cuando ya no quedan caracteres, termina el análisis.
-%% Se invierte la lista porque los tokens se fueron agregando al inicio.
-analizar_caracteres([], _Posicion, Acumulado) ->
-    {ok, lists:reverse(Acumulado)};
+%% Función de transición del autómata.
+transicion(_, espacio) -> saltar;
+transicion(_, signo) -> {emitir, signo};
+transicion(_, otro) -> {emitir, desconocido};
+transicion(palabra, letra) -> {seguir, palabra};
+transicion(numero, digito) -> {seguir, numero};
+transicion(_, letra) -> {nuevo, palabra};
+transicion(_, digito) -> {nuevo, numero}.
 
+%% Al salir de un estado de aceptación se guarda el token leído.
+cerrar(inicio, _Lexema, _Inicio, Tokens) -> Tokens;
+cerrar(Estado, Lexema, Inicio, Tokens) ->
+    [{Estado, lists:reverse(Lexema), Inicio} | Tokens].
 
-%% Si encuentra un espacio, tabulación o salto de línea,
-%% lo ignora y continúa con el siguiente carácter.
-analizar_caracteres([C | Resto], Posicion, Acumulado)
-  when C =:= $ ; C =:= $\t; C =:= $\n; C =:= $\r ->
-    analizar_caracteres(Resto, Posicion + 1, Acumulado);
-
-
-%% Si encuentra un signo de puntuación, lo guarda como un token
-%% de tipo signo, junto con su posición en el texto.
-analizar_caracteres([C | Resto], Posicion, Acumulado)
-  when C =:= $?; C =:= $!; C =:= $.; C =:= $,;
-       C =:= $;; C =:= $:; C =:= $¿; C =:= $¡ ->
-    Token = {signo, [C], Posicion},
-    analizar_caracteres(Resto, Posicion + 1, [Token | Acumulado]);
-
-
-%% Si encuentra un dígito, llama a tomar_mientras para reunir
-%% todos los dígitos consecutivos y formar un solo número.
-analizar_caracteres([C | Resto], Posicion, Acumulado)
-  when C >= $0, C =< $9 ->
-    {Lexema, Pendientes} = tomar_mientras([C | Resto], fun es_digito/1, []),
-    Token = {numero, Lexema, Posicion},
-    analizar_caracteres(Pendientes, Posicion + length(Lexema),
-                        [Token | Acumulado]);
-
-
-%% Para cualquier otro carácter, comprueba si es una letra.
-analizar_caracteres([C | Resto], Posicion, Acumulado) ->
+%% Clase de cada carácter.
+clase(C) when C =:= $ ; C =:= $\t; C =:= $\n; C =:= $\r -> espacio;
+clase(C) when C >= $0, C =< $9 -> digito;
+clase(C) when C =:= $?; C =:= $!; C =:= $.; C =:= $,;
+              C =:= $;; C =:= $:; C =:= $¿; C =:= $¡ -> signo;
+clase(C) ->
     case es_letra(C) of
-        true ->
-            %% Si es una letra, reúne todas las letras consecutivas
-            %% y las guarda como un token de tipo palabra.
-            {Lexema, Pendientes} =
-                tomar_mientras([C | Resto], fun es_letra/1, []),
-            Token = {palabra, Lexema, Posicion},
-            analizar_caracteres(Pendientes, Posicion + length(Lexema),
-                                [Token | Acumulado]);
-
-        false ->
-            %% Si no es una letra, número o signo reconocido,
-            %% lo registra como desconocido para no perder información.
-            Token = {desconocido, [C], Posicion},
-            analizar_caracteres(Resto, Posicion + 1, [Token | Acumulado])
+        true -> letra;
+        false -> otro
     end.
 
-
-%% Esta función reúne caracteres consecutivos mientras
-%% la función recibida indique que pertenecen al mismo grupo.
-%% Devuelve el texto encontrado y los caracteres que faltan por analizar.
-tomar_mientras([], _Funcion, Acumulado) ->
-    {lists:reverse(Acumulado), []};
-
-tomar_mientras([C | Resto] = Todo, Funcion, Acumulado) ->
-    case Funcion(C) of
-        true ->
-            %% Si el carácter cumple la condición, lo agrega
-            %% al lexema y continúa revisando los siguientes.
-            tomar_mientras(Resto, Funcion, [C | Acumulado]);
-
-        false ->
-            %% Si no cumple la condición, termina el lexema
-            %% y devuelve el carácter para analizarlo después.
-            {lists:reverse(Acumulado), Todo}
-    end.
-
-
-%% Comprueba si un carácter es un dígito entre 0 y 9.
-es_digito(C) ->
-    C >= $0 andalso C =< $9.
-
-
-%% Comprueba si un carácter es una letra del alfabeto.
-%% Incluye letras mayúsculas, minúsculas y caracteres propios
-%% del español, como ñ, á, é, í, ó, ú y ü.
+%% Letras del español, incluidas vocales con tilde, ü y ñ.
 es_letra(C) ->
     (C >= $a andalso C =< $z) orelse
     (C >= $A andalso C =< $Z) orelse
