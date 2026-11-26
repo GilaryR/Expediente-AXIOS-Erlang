@@ -1,10 +1,16 @@
 -module(normalizador).
 
--export([normalizar/1, normalizar/2, convertir_numeros/1, convertir_numeros/2]).
+-export([normalizar/1, normalizar/2, convertir_numeros/1, convertir_numeros/2,
+         cargar_numeros/1]).
 
-% Normaliza un texto utilizando el archivo predeterminado de números.
-normalizar(Texto) ->
-    normalizar(Texto, "data/numeros_es.txt").
+% Normaliza un texto con las palabras numéricas guardadas en la base de datos.
+normalizar(Texto) when is_list(Texto) ->
+    Limpio = limpiar_signos(quitar_tildes(string:lowercase(Texto))),
+    convertir_con_mapa(Limpio, numeros_bd()).
+
+% Palabras numéricas del español guardadas en la base (axi_semillas).
+numeros_bd() ->
+    maps:from_list([{P, V} || #{palabra := P, valor := V} <- axi_db:todos(numero_es)]).
 
 % Proceso principal de normalización:
 % 1. Convierte todo el texto a minúsculas.
@@ -17,25 +23,25 @@ normalizar(Texto, ArchivoNumeros) when is_list(Texto) ->
     Limpio = limpiar_signos(SinTildes),
     convertir_numeros(Limpio, ArchivoNumeros).
 
-% Convierte los números usando el archivo predeterminado.
+% Convierte los números usando las palabras numéricas de la base de datos.
 convertir_numeros(Texto) ->
-    convertir_numeros(Texto, "data/numeros_es.txt").
+    convertir_con_mapa(Texto, numeros_bd()).
 
 % Lee el archivo de números y comienza el proceso de conversión.
 convertir_numeros(Texto, ArchivoNumeros) ->
     case cargar_numeros(ArchivoNumeros) of
-        {ok, Numeros} ->
-            % Separa el texto en palabras y las procesa una por una.
-            TextoLimpio = quitar_tildes(string:lowercase(Texto)),
-            Palabras = string:tokens(TextoLimpio, " \t\n\r"),
-            Resultado = convertir_lista(Palabras, Numeros, []),
-
-            % Une las palabras convertidas para formar nuevamente el texto.
-            string:join(lists:reverse(Resultado), " ");
+        {ok, Numeros} -> convertir_con_mapa(Texto, Numeros);
         {error, _} ->
             % Si no se puede leer el archivo, devuelve el texto original.
             Texto
     end.
+
+% Separa el texto en palabras, convierte los números y vuelve a unirlo.
+convertir_con_mapa(Texto, Numeros) ->
+    TextoLimpio = quitar_tildes(string:lowercase(Texto)),
+    Palabras = string:tokens(TextoLimpio, " \t\n\r"),
+    Resultado = convertir_lista(Palabras, Numeros, []),
+    string:join(lists:reverse(Resultado), " ").
 
 % Lee el archivo externo que contiene las palabras y sus valores numéricos.
 cargar_numeros(Archivo) ->

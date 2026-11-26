@@ -1,37 +1,72 @@
-
 -module(morfologia).
 
-% Funciones disponibles para otros modulos.
--export([analizar/1, analizar/2, analizar_frase/1, analizar_frase/2]).
+%% Análisis morfológico del verbo español con reglas propias.
+%% Obtiene raíz (infinitivo), persona, número y tiempo.
+%% Las reglas y los infinitivos están en la base de datos
+%% (se cargan desde data/reglas_morfologicas.txt y data/verbos_es.txt).
+
+-export([analizar/1, analizar/2, analizar_todas/1, analizar_frase/1,
+         analizar_frase/2, es_infinitivo/1, formas_conocidas/0, leer_regla/1]).
 
 
-% Analiza un verbo usando el archivo de reglas predeterminado.
+% Analiza un verbo con las reglas de la base de datos.
+% Si la forma tiene varias lecturas ("llego": yo llego / él llegó),
+% devuelve la primera; analizar_todas/1 las devuelve todas.
 analizar(Verbo) ->
-    analizar(Verbo, "data/reglas_morfologicas.txt").
+    case analizar_todas(Verbo) of
+        [Primera | _] -> {ok, Primera};
+        [] -> {error, verbo_no_reconocido}
+    end.
 
+% Todas las lecturas posibles de una forma verbal.
+analizar_todas(VerboOriginal) ->
+    Verbo = string:lowercase(string:trim(VerboOriginal)),
+    {Irregulares, Sufijos} = reglas_bd(),
+    lecturas(Verbo, Irregulares, Sufijos, axi_lexico:verbos()).
 
-% Analiza el verbo y busca primero si es irregular o regular.
+% Analiza el verbo usando un archivo de reglas (se usa en las pruebas).
 analizar(VerboOriginal, ArchivoReglas) ->
     Verbo = string:lowercase(string:trim(VerboOriginal)),
     case cargar_reglas(ArchivoReglas) of
-        {ok, Irregulares, Reglas} ->
-            case maps:find(Verbo, Irregulares) of
-                {ok, Resultado} -> {ok, Resultado};
-                error -> analizar_regular(Verbo, Reglas, ArchivoReglas)
+        {ok, Irregulares, Sufijos} ->
+            case cargar_verbos("data/verbos_es.txt") of
+                {ok, Verbos} ->
+                    case lecturas(Verbo, Irregulares, Sufijos, Verbos) of
+                        [Primera | _] -> {ok, Primera};
+                        [] -> {error, verbo_no_reconocido}
+                    end;
+                Error -> {error, {no_se_pudo_cargar_lista_de_verbos, Error}}
             end;
         Error -> {error, {no_se_pudieron_cargar_reglas, Error}}
     end.
 
+% Primero se buscan las formas irregulares y después los sufijos regulares.
+lecturas(Verbo, Irregulares, Sufijos, Verbos) ->
+    DeIrregulares = [resultado(L, P, N, T) || {F, L, P, N, T} <- Irregulares, F =:= Verbo],
+    DeSufijos = [resultado(Raiz, P, N, T)
+                 || {Term, FinalInf, P, N, T} <- Sufijos,
+                    length(Verbo) > length(Term),
+                    lists:suffix(Term, Verbo),
+                    Raiz <- [lists:sublist(Verbo, length(Verbo) - length(Term)) ++ FinalInf],
+                    lists:member(Raiz, Verbos)],
+    quitar_repetidas(DeIrregulares ++ DeSufijos).
+
+quitar_repetidas([]) -> [];
+quitar_repetidas([X | R]) -> [X | quitar_repetidas([Y || Y <- R, Y =/= X])].
+
 
 % Analiza frases con la estructura: verbo ir + a + infinitivo.
 analizar_frase(Frase) ->
-    analizar_frase(Frase, "data/reglas_morfologicas.txt").
+    analizar_frase_con(Frase, fun analizar/1).
 
 analizar_frase(Frase, ArchivoReglas) ->
+    analizar_frase_con(Frase, fun(V) -> analizar(V, ArchivoReglas) end).
+
+analizar_frase_con(Frase, Analizar) ->
     Palabras = string:tokens(string:lowercase(Frase), " \t\n\r¿?¡!.,;:"),
     case Palabras of
         [FormaIr, "a", Infinitivo] ->
-            case analizar(FormaIr, ArchivoReglas) of
+            case Analizar(FormaIr) of
                 {ok, #{raiz := "ir", persona := Persona, numero := Numero}} ->
                     case es_infinitivo(Infinitivo) of
                         true ->
@@ -46,9 +81,22 @@ analizar_frase(Frase, ArchivoReglas) ->
             {error, expresion_no_reconocida}
     end.
 
+% Un infinitivo es válido si está en la lista de verbos conocidos.
+es_infinitivo(Verbo) ->
+    lists:member(Verbo, axi_lexico:verbos()).
 
-% Carga las reglas del archivo y separa los verbos irregulares
-% de las reglas para los verbos regulares.
+% Formas irregulares conocidas (las usa el corrector como candidatas).
+formas_conocidas() ->
+    {Irregulares, _} = reglas_bd(),
+    lists:usort([F || {F, _, _, _, _} <- Irregulares, F =:= normalizador:normalizar(F)]).
+
+
+% Reglas guardadas en la base de datos, en el orden del archivo.
+reglas_bd() ->
+    Reglas = [R || #{regla := R} <- axi_db:todos(morfo)],
+    {[D || {irregular, D} <- Reglas], [D || {sufijo, D} <- Reglas]}.
+
+% Carga las reglas desde un archivo (versión usada en las pruebas).
 cargar_reglas(Archivo) ->
     case file:read_file(Archivo) of
         {ok, Binario} ->
@@ -57,11 +105,7 @@ cargar_reglas(Archivo) ->
             Datos = [leer_regla(string:trim(L)) || L <- Lineas,
                      string:trim(L) =/= "",
                      hd(string:trim(L)) =/= $#],
-            Irregulares = [D || {irregular, D} <- Datos],
-            Reglas = [D || {sufijo, D} <- Datos],
-            Mapa = maps:from_list([{Forma, resultado(Lema, Persona, Numero, Tiempo)}
-                    || {Forma, Lema, Persona, Numero, Tiempo} <- Irregulares]),
-            {ok, Mapa, Reglas};
+            {ok, [D || {irregular, D} <- Datos], [D || {sufijo, D} <- Datos]};
         Error ->
             Error
     end.
@@ -92,55 +136,19 @@ atom("pasado") -> pasado;
 atom("futuro") -> futuro.
 
 
-% Analiza los verbos regulares utilizando las reglas y el diccionario.
-analizar_regular(Verbo, Reglas, _ArchivoReglas) ->
-    case cargar_verbos("data/verbos_es.txt") of
-        {ok, Verbos} ->
-            case buscar_regla(Verbo, Reglas, Verbos) of
-                {ok, Resultado} -> {ok, Resultado};
-                error -> {error, verbo_no_reconocido}
-            end;
-        Error -> {error, {no_se_pudo_cargar_lista_de_verbos, Error}}
-    end.
-
-
 % Carga la lista de verbos en infinitivo desde el archivo.
+% Cada línea es "infinitivo|tipo": se toma el infinitivo.
 cargar_verbos(Archivo) ->
     case file:read_file(Archivo) of
         {ok, Binario} ->
             Texto = unicode:characters_to_list(Binario),
             Lineas = string:split(Texto, "\n", all),
-            {ok, [string:trim(L) || L <- Lineas,
+            {ok, [string:trim(hd(string:split(L, "|"))) || L <- Lineas,
                    string:trim(L) =/= "",
                    hd(string:trim(L)) =/= $#]};
         Error ->
             Error
     end.
-
-
-% Busca la terminacion del verbo y reconstruye su infinitivo.
-buscar_regla(_Verbo, [], _Verbos) ->
-    error;
-buscar_regla(Verbo, [{Terminacion, FinalInf, Persona, Numero, Tiempo} | Resto],
-             Verbos) ->
-    Largo = length(Verbo) - length(Terminacion),
-    case Largo > 0 andalso lists:suffix(Terminacion, Verbo) of
-        true ->
-            Raiz = lists:sublist(Verbo, Largo) ++ FinalInf,
-            case lists:member(Raiz, Verbos) of
-                true -> {ok, resultado(Raiz, Persona, Numero, Tiempo)};
-                false -> buscar_regla(Verbo, Resto, Verbos)
-            end;
-        false ->
-            buscar_regla(Verbo, Resto, Verbos)
-    end.
-
-
-% Comprueba si el verbo termina en ar, er o ir.
-es_infinitivo(Verbo) ->
-    lists:suffix("ar", Verbo) orelse
-    lists:suffix("er", Verbo) orelse
-    lists:suffix("ir", Verbo).
 
 
 % Construye el resultado con la informacion morfologica.

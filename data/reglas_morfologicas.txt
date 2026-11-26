@@ -2,7 +2,9 @@
 # irregular|forma|infinitivo|persona|numero|tiempo
 irregular|voy|ir|primera|singular|presente
 irregular|llego|llegar|primera|singular|presente
+irregular|llego|llegar|tercera|singular|pasado
 irregular|envio|enviar|tercera|singular|pasado
+irregular|envio|enviar|primera|singular|presente
 irregular|envia|enviar|tercera|singular|presente
 irregular|llegó|llegar|tercera|singular|pasado
 irregular|envió|enviar|tercera|singular|pasado
@@ -62,6 +64,31 @@ irregular|dice|decir|tercera|singular|presente
 irregular|dicen|decir|tercera|plural|presente
 irregular|dijo|decir|tercera|singular|pasado
 irregular|dijeron|decir|tercera|plural|pasado
+irregular|quiero|querer|primera|singular|presente
+irregular|quieres|querer|segunda|singular|presente
+irregular|querra|querer|tercera|singular|futuro
+irregular|querran|querer|tercera|plural|futuro
+irregular|querremos|querer|primera|plural|futuro
+irregular|querre|querer|primera|singular|futuro
+irregular|quisimos|querer|primera|plural|pasado
+irregular|vengo|venir|primera|singular|presente
+irregular|vienes|venir|segunda|singular|presente
+irregular|venimos|venir|primera|plural|presente
+irregular|vine|venir|primera|singular|pasado
+irregular|vinimos|venir|primera|plural|pasado
+irregular|vendras|venir|segunda|singular|futuro
+irregular|ves|ver|segunda|singular|presente
+irregular|ve|ver|tercera|singular|presente
+irregular|vi|ver|primera|singular|pasado
+irregular|viste|ver|segunda|singular|pasado
+irregular|eras|ser|segunda|singular|pasado
+irregular|era|ser|tercera|singular|pasado
+irregular|eran|ser|tercera|plural|pasado
+irregular|fuimos|ser|primera|plural|pasado
+irregular|estas|estar|segunda|singular|presente
+irregular|estamos|estar|primera|plural|presente
+irregular|estuve|estar|primera|singular|pasado
+irregular|estuvimos|estar|primera|plural|pasado
 # sufijo|terminacion|final_infinitivo|persona|numero|tiempo
 sufijo|aremos|ar|primera|plural|futuro
 sufijo|ereis|er|segunda|plural|futuro
@@ -127,3 +154,12 @@ sufijo|í|er|primera|singular|pasado
 sufijo|í|ir|primera|singular|pasado
 sufijo|ió|er|tercera|singular|pasado
 sufijo|ió|ir|tercera|singular|pasado
+# Formas del pretérito ya sin tilde (el normalizador quita las tildes):
+# "llegó" -> "llego" queda ambiguo con "llego"; el analizador sintáctico elige
+# según el sujeto (ver bitácora semana 2).
+sufijo|o|ar|tercera|singular|pasado
+sufijo|io|er|tercera|singular|pasado
+sufijo|io|ir|tercera|singular|pasado
+sufijo|e|ar|primera|singular|pasado
+sufijo|i|er|primera|singular|pasado
+sufijo|i|ir|primera|singular|pasado
