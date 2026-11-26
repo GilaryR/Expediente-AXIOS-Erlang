@@ -1,139 +1,50 @@
 -module(axi_numeros).
--export([generar/2]).
+-export([generar/2, leer/2, es_numero/2]).
 
-% --------------------------------------------------
-% FUNCIÓN PRINCIPAL: GENERACIÓN DE NÚMEROS
-% --------------------------------------------------
+%% Números en Kethari y Ozh (Manual v0.7, sección 3.2).
+%% "Las cantidades de más de una cifra se forman encadenando cifras
+%% con guiones". Las cifras salen de la tabla guardada en la base.
+%% Decisión del profesor: se usa SOLO la tabla. Como Kethari no tiene
+%% 6, 7, 8 ni 9, una cantidad con esas cifras no se puede escribir en
+%% Kethari y el sistema lo explica en vez de inventar.
 
-% Si no se recibe ningún número, devuelve una lista vacía.
+% Sin número no se genera nada.
 generar(_Lengua, undefined) -> {ok, []};
+generar(_Lengua, ninguno) -> {ok, []};
 
-% Acepta números enteros entre 0 y 9999.
+% Cantidades de 0 a 9999.
 generar(Lengua, N) when is_integer(N), N >= 0, N =< 9999 ->
-
-    % Carga el archivo que contiene los números en ambos idiomas.
-    case cargar() of
-        {ok, Mapa} ->
-
-            % Selecciona el idioma en el que se generará el número.
-            Indice = case Lengua of
-                kethari -> kethari;
-                ozh -> ozh
-            end,
-
-            % Busca si el número completo está registrado en el archivo.
-            case maps:find(N, Mapa) of
-                {ok, D} ->
-
-                    % Obtiene la equivalencia del número en el idioma elegido.
-                    Valor = maps:get(Indice, D),
-
-                    % Comprueba que exista una traducción.
-                    case Valor of
-                        "" -> {error, {numero_no_documentado, Lengua, N}};
-                        _ -> {ok, [Valor]}
-                    end;
-
-                % Si el número completo no existe, intenta
-                % construirlo utilizando la traducción de sus dígitos.
-                error -> componer(Lengua, integer_to_list(N), Mapa)
-            end
+    Cifras = [list_to_integer([D]) || D <- integer_to_list(N)],
+    Palabras = [cifra(Lengua, C) || C <- Cifras],
+    case [C || {C, ""} <- lists:zip(Cifras, Palabras)] of
+        [] -> {ok, [string:join(Palabras, separador(Lengua))]};
+        Faltan -> {error, {cifra_sin_palabra, Lengua, N, lists:usort(Faltan)}}
     end;
 
-% Si el número no es válido o está fuera del rango permitido,
-% devuelve un error indicando el idioma y el valor recibido.
 generar(Lengua, N) ->
     {error, {numero_fuera_de_rango, Lengua, N}}.
 
-% --------------------------------------------------
-% COMPOSICIÓN DE NÚMEROS
-% --------------------------------------------------
-
-componer(Lengua, Digitos, Mapa) ->
-
-    % Selecciona la clave correspondiente al idioma solicitado.
-    Indice = case Lengua of
-        kethari -> kethari;
-        ozh -> ozh
-    end,
-
-    % Recorre cada dígito del número y busca su traducción
-    % individual dentro del mapa.
-    Valores = [
-        maps:get(Indice, maps:get(list_to_integer([D]), Mapa, #{}), "")
-        || D <- Digitos
-    ],
-
-    % Comprueba si alguno de los dígitos no tiene traducción.
-    case lists:member("", Valores) of
-        true ->
-            {error, {digito_no_documentado, Lengua, Digitos}};
-
-        % Si todos los dígitos tienen traducción,
-        % los une utilizando un guion como separador.
-        false ->
-            {ok, [string:join(Valores, "-")]}
+% Palabra de una cifra en la tabla ("" si la tabla no la tiene).
+cifra(Lengua, Valor) ->
+    case [maps:get(Lengua, F) || F = #{valor := V} <- axi_lexico:numeros_alien(),
+                                 V =:= Valor] of
+        [P | _] -> P;
+        [] -> ""
     end.
 
-% --------------------------------------------------
-% CARGA DEL ARCHIVO DE NÚMEROS
-% --------------------------------------------------
+separador(Lengua) -> axi_lexico:regla(Lengua, separador_numero).
 
-cargar() ->
-
-    % Lee el archivo externo que contiene las equivalencias numéricas.
-    case file:read_file("data/numeros_alien.txt") of
-        {ok, B} ->
-
-            % Convierte el contenido del archivo a caracteres
-            % y separa cada línea utilizando el salto de línea.
-            Lineas = string:split(unicode:characters_to_list(B), "\n", all),
-
-            % Procesa las líneas que no están vacías
-            % y descarta las que comienzan con el símbolo #.
-            Datos = [
-                leer(L)
-                || L <- Lineas,
-                   string:trim(L) =/= "",
-                   hd(string:trim(L)) =/= $#
-            ],
-
-            % Construye un mapa con los números y sus traducciones.
-            % Descarta las líneas que no pudieron interpretarse.
-            {ok, maps:from_list([P || P <- Datos, P =/= error])};
-
-        % Si ocurre un error al leer el archivo, lo devuelve.
-        Error -> Error
+% Lee un número alienígena: "ois-ulo" -> {ok, 15}. Si alguna parte no
+% es una cifra de la tabla, devuelve error.
+leer(Lengua, Texto) ->
+    Partes = string:split(Texto, separador(Lengua), all),
+    Tabla = [{maps:get(Lengua, F), V} || F = #{valor := V} <- axi_lexico:numeros_alien(),
+                                        maps:get(Lengua, F) =/= ""],
+    Valores = [proplists:get_value(P, Tabla) || P <- Partes],
+    case lists:member(undefined, Valores) of
+        true -> error;
+        false -> {ok, list_to_integer(lists:flatten([integer_to_list(V) || V <- Valores]))}
     end.
 
-% --------------------------------------------------
-% INTERPRETACIÓN DE CADA LÍNEA DEL ARCHIVO
-% --------------------------------------------------
-
-leer(Line) ->
-
-    % Elimina espacios innecesarios y separa los campos
-    % utilizando el carácter |.
-    case string:split(string:trim(Line), "|", all) of
-
-        % Espera cuatro campos:
-        % Número | Kethari | Ozh | Fuente.
-        [V, K, O, _Fuente] ->
-
-            % Intenta convertir el primer campo en un entero.
-            try list_to_integer(V) of
-                N ->
-
-                    % Devuelve el número junto con sus equivalencias
-                    % en Kethari y Ozh.
-                    {N, #{kethari => K, ozh => O}}
-
-            % Si no puede convertir el valor en número,
-            % descarta esa línea.
-            catch _:_ -> error
-            end;
-
-        % Si la línea no tiene el formato esperado,
-        % también se descarta.
-        _ -> error
-    end.
+es_numero(Lengua, Texto) ->
+    leer(Lengua, Texto) =/= error.
