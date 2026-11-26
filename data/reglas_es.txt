@@ -1,0 +1,10 @@
+# Reglas del español que usa el analizador sintáctico.
+# sujeto_omitido|persona del verbo|numero del verbo|pronombre que se entiende
+# Decisión (bitácora semana 2): las preguntas van dirigidas a ellos, así que la
+# tercera persona sin sujeto se entiende como usted / ustedes.
+sujeto_omitido|primera|singular|yo
+sujeto_omitido|segunda|singular|tu
+sujeto_omitido|tercera|singular|usted
+sujeto_omitido|primera|plural|nosotros
+sujeto_omitido|segunda|plural|ustedes
+sujeto_omitido|tercera|plural|ustedes
