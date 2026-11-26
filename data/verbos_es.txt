@@ -1,24 +1,29 @@
-# Infinitivos regulares usados por el analizador de sufijos.
-llegar
-enviar
-esperar
-hablar
-escuchar
-observar
-buscar
-encontrar
-viajar
-visitar
-comer
-vivir
-recibir
-necesitar
-ver
-ser
-querer
-ir
-tener
-hacer
-decir
-poder
-saber
+# Infinitivos que reconoce el analizador morfológico.
+# Formato: infinitivo|tipo   (tipo: transitivo o intransitivo)
+# El tipo ayuda al analizador sintáctico a decidir si el sustantivo que va
+# después del verbo es el sujeto ("llegan quince naves") o el objeto ("vimos naves").
+llegar|intransitivo
+venir|intransitivo
+ser|intransitivo
+estar|intransitivo
+ir|intransitivo
+enviar|transitivo
+esperar|transitivo
+hablar|transitivo
+escuchar|transitivo
+observar|transitivo
+buscar|transitivo
+encontrar|transitivo
+viajar|intransitivo
+visitar|transitivo
+comer|transitivo
+vivir|intransitivo
+recibir|transitivo
+necesitar|transitivo
+ver|transitivo
+querer|transitivo
+tener|transitivo
+hacer|transitivo
+decir|transitivo
+poder|transitivo
+saber|transitivo
