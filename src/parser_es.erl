@@ -1,414 +1,392 @@
+%% ============================================================
+%% parser_es: analizador sintáctico descendente recursivo del español.
+%%
+%% Implementa la gramática de docs/BNF.md. Cada no terminal de la BNF
+%% es una función de este módulo (oracion, sintagma_nominal, ...).
+%% Recibe las palabras ya normalizadas y corregidas, y produce la
+%% representación intermedia (IR): un árbol que describe la pregunta
+%% sin depender de ninguna lengua (ver docs/BNF.md, sección IR).
+%%
+%% Cada función devuelve:
+%%   {ok, Resultado, PalabrasQueQuedan}   si reconoce su parte
+%%   nada                                  si esa parte no aparece
+%%   {error, Motivo}                       si la frase no cumple la BNF
+%% ============================================================
 -module(parser_es).
--export([analizar/1]).
+-export([analizar/1, analizar_palabras/2]).
 
-%% Parser descendente para la gramática documentada en docs/BNF.md.
-% Se encarga de analizar una oración en español y obtener su estructura.
-
-% Es la función principal que recibe un texto, lo normaliza y comienza a analizarlo.
+%% Atajo: normaliza, separa en tokens, corrige y analiza.
+%% (El traductor hace estas fases por separado para poder mostrarlas.)
 analizar(Texto) ->
-    Normalizada = normalizador:normalizar(Texto),
-
-    % Envía el texto al analizador léxico para obtener los tokens.
-    case lexer_es:analizar(Normalizada) of
-        {ok, Tokens} ->
-            % Extrae las palabras y los números encontrados en los tokens.
-            Palabras = [P || {palabra, P, _} <- Tokens] ++
-                       [N || {numero, N, _} <- Tokens],
-            signos_pregunta(Texto, Tokens, Palabras);
+    Normalizado = normalizador:normalizar(Texto),
+    {ok, Tokens} = lexer_es:analizar(Normalizado),
+    {ok, Originales} = lexer_es:analizar(Texto),
+    Signo = lists:any(fun({signo, S, _}) -> S =:= "?" orelse S =:= "¿";
+                         (_) -> false end, Originales),
+    Palabras = [P || {T, P, _} <- Tokens, T =:= palabra orelse T =:= numero],
+    case corregir(Palabras, []) of
+        {ok, Corregidas} -> analizar_palabras(Corregidas, Signo);
         Error -> Error
     end.
 
-% Esta función verifica si el texto contiene signos de interrogación y corrige las palabras.
-signos_pregunta(Texto, Tokens, Palabras) ->
-
-    % Comprueba si existe el signo de apertura o cierre de pregunta.
-    EsPregunta = lists:member($?, Texto) orelse lists:member($¿, Texto),
-    
-    % Intenta corregir las palabras antes de analizar la gramática.
-    case corregir_palabras(Palabras, []) of
-        {ok, Corregidas} -> analizar_gramatica(Texto, Tokens, Corregidas,
-                                              EsPregunta);
-        Error -> Error
-    end.
-
-% Esta función recorre las palabras para comprobarlas y corregirlas.
-corregir_palabras([], Acum) -> {ok, lists:reverse(Acum)};
-corregir_palabras([P | R], Acum) ->
-
-    % Los números no necesitan pasar por el corrector ortográfico.
+corregir([], Acc) -> {ok, lists:reverse(Acc)};
+corregir([P | R], Acc) ->
     case es_numero(P) of
-        true -> corregir_palabras(R, [P | Acum]);
+        true -> corregir(R, [P | Acc]);
         false ->
-            % Comprueba si la palabra está correcta o necesita corrección.
             case corrector:corregir(P) of
-                {correcta, C} -> corregir_palabras(R, [C | Acum]);
-                {corregida, C} -> corregir_palabras(R, [C | Acum]);
-                {desconocida, _} -> {error, {palabra_desconocida, P}};
-                Error -> {error, {error_corrector, P, Error}}
+                {correcta, C} -> corregir(R, [C | Acc]);
+                {corregida, C} -> corregir(R, [C | Acc]);
+                {ambigua, _, Opciones} -> {error, {palabra_ambigua, P, Opciones}};
+                _ -> {error, {palabra_desconocida, P}}
             end
     end.
 
-% Esta función realiza el análisis gramatical y construye la estructura de la oración.
-analizar_gramatica(Texto, Tokens, Palabras0, EsPregunta0) ->
+%% ------------------------------------------------------------
+%% <oracion> ::= [<interrogativo> [<sintagma_nominal>]] [<sujeto>]
+%%               [no] <grupo_verbal> <postverbales>
+%% ------------------------------------------------------------
+analizar_palabras(Palabras, HaySignoPregunta) ->
+    case oracion(Palabras) of
+        {ok, Partes, []} -> construir_ir(Partes, HaySignoPregunta);
+        {ok, _Partes, [Sobra | _]} -> {error, {no_se_pudo_analizar, Sobra}};
+        {error, _} = E -> E
+    end.
 
-    % Identifica si la oración contiene una palabra interrogativa.
-    {Interrogativo, RolInterrogativo, Palabras1} = sacar_interrogativo(Palabras0),
-    
-    % Determina si el texto es una pregunta.
-    EsPregunta = EsPregunta0 orelse Interrogativo =/= undefined,
-    
-    % Identifica y elimina la negación, si existe.
-    {Negada, Palabras2} = sacar_negacion(Palabras1),
+oracion(P0) ->
+    {Inter, P1} = opcional(fun interrogativo/1, P0),
+    case sn_interrogado(Inter, P1) of
+        {error, _} = E -> E;
+        {SnInter, P2} ->
+            case opcional(fun sujeto/1, P2) of
+                {error, _} = E -> E;
+                {Sujeto, P3} ->
+                    {Negacion, P4} = opcional(fun negacion/1, P3),
+                    case grupo_verbal(P4) of
+                        {ok, Verbo, P5} ->
+                            case postverbales(P5, []) of
+                                {ok, Post, P6} ->
+                                    {ok, #{interrogativo => Inter,
+                                           sn_interrogado => SnInter,
+                                           sujeto => Sujeto,
+                                           negacion => Negacion =/= ninguno,
+                                           verbo => Verbo,
+                                           postverbales => Post}, P6};
+                                {error, _} = E -> E
+                            end;
+                        nada -> {error, verbo_no_reconocido};
+                        {error, _} = E -> E
+                    end
+            end
+    end.
 
-    % Busca el verbo dentro de las palabras.
-    case encontrar_verbo(Palabras2) of
-        {ok, Forma, Verbo, Prefijo, Infinitivo} ->
+%% Aplica una regla; si la parte no aparece devuelve "ninguno".
+opcional(Regla, Palabras) ->
+    case Regla(Palabras) of
+        {ok, R, Resto} -> {R, Resto};
+        nada -> {ninguno, Palabras};
+        {error, _} = E -> E
+    end.
 
-            % Intenta identificar primero un sujeto mediante un pronombre.
-            {SujetoPronombre, RestoPronombres} = sacar_sujeto(Palabras2, Forma),
-            
-            % Si no encuentra un pronombre, intenta identificar un sujeto nominal.
-            {SujetoExplicito, Palabras3} = case SujetoPronombre of
-                undefined -> sacar_sujeto_nominal(RestoPronombres, Forma, Infinitivo,
-                                                  Verbo, Interrogativo,
-                                                  RolInterrogativo);
-                _ -> {SujetoPronombre, RestoPronombres}
+%% ------------------------------------------------------------
+%% <interrogativo> ::= [a] que | cuando | donde | cuantos | quien
+%% ------------------------------------------------------------
+interrogativo(["a", P | Resto]) ->
+    case base_interrogativa(P) of
+        {ok, Base} -> {ok, #{concepto => Base, con_a => true}, Resto};
+        nada -> nada
+    end;
+interrogativo([P | Resto]) ->
+    case base_interrogativa(P) of
+        {ok, Base} -> {ok, #{concepto => Base, con_a => false}, Resto};
+        nada -> nada
+    end;
+interrogativo([]) -> nada.
+
+base_interrogativa(P) ->
+    case [R || #{categoria := "interrogativo", rasgos := [R]} <- axi_lexico:vocab(P)] of
+        [Base | _] -> {ok, Base};
+        [] -> nada
+    end.
+
+%% "cuántos ciclos": el interrogativo puede llevar un sustantivo; su
+%% cantidad es justamente lo que se pregunta.
+sn_interrogado(#{concepto := "cuantos"}, Palabras) ->
+    case sintagma_nominal(Palabras) of
+        {ok, SN, Resto} -> {SN#{cantidad => interrogativa, plural => true}, Resto};
+        nada -> {ninguno, Palabras};
+        {error, _} = E -> E
+    end;
+sn_interrogado(_, Palabras) -> {ninguno, Palabras}.
+
+%% ------------------------------------------------------------
+%% <sujeto> ::= <sintagma_nominal> | <pronombre>
+%% Se intenta primero el sintagma nominal para que "el planeta" o
+%% "tu planeta" no se confundan con los pronombres "él" y "tú".
+%% ------------------------------------------------------------
+sujeto(Palabras) ->
+    case sintagma_nominal(Palabras) of
+        {ok, _, _} = Ok -> Ok;
+        {error, _} = E -> E;
+        nada -> pronombre(Palabras)
+    end.
+
+%% <pronombre> ::= yo | tu | usted | el | ella | nosotros | ... | ellas
+pronombre([P | Resto]) ->
+    case [R || #{categoria := "pronombre", rasgos := R} <- axi_lexico:vocab(P)] of
+        [[Persona, Numero] | _] ->
+            {ok, #{clase => pronombre, concepto => P,
+                   persona => list_to_atom(Persona),
+                   numero => list_to_atom(Numero)}, Resto};
+        [] -> nada
+    end;
+pronombre([]) -> nada.
+
+%% <negacion> ::= no
+negacion(["no" | Resto]) -> {ok, no, Resto};
+negacion(_) -> nada.
+
+%% ------------------------------------------------------------
+%% <sintagma_nominal> ::= [<articulo>] [<posesivo>] [<cantidad>]
+%%                        <sustantivo> [<adjetivo>]
+%% ------------------------------------------------------------
+sintagma_nominal(P0) ->
+    {_Articulo, P1} = opcional(fun articulo/1, P0),
+    {Poseedor, P2} = opcional(fun posesivo/1, P1),
+    {Cantidad, P3} = opcional(fun cantidad/1, P2),
+    case sustantivo(P3) of
+        {ok, {Lema, Numero}, P4} ->
+            {Adjetivo, P5} = opcional(fun adjetivo/1, P4),
+            Concepto = case Adjetivo of
+                ninguno -> Lema;
+                Adj -> Lema ++ " " ++ Adj
             end,
-
-            VerboIR = ajustar_verbo(Verbo, SujetoExplicito, Interrogativo,
-                                    RolInterrogativo),
-            Sujeto = sujeto_final(SujetoExplicito, VerboIR, Interrogativo,
-                                  RolInterrogativo),
-            
-            % Analiza el complemento de la oración.
-            case complemento(Palabras3, Forma, Infinitivo) of
-                {ok, Complemento, Posesion} ->
-                    {ok, #{tipo => case EsPregunta of true -> pregunta;
-                                              false -> enunciado end,
-                           interrogativo => Interrogativo,
-                           rol_interrogativo => RolInterrogativo,
-                           sujeto => Sujeto,
-                           sujeto_explicito => SujetoExplicito =/= undefined,
-                           negacion => Negada,
-                           verbo => VerboIR,
-                           forma_verbal => Forma,
-                           infinitivo_futuro => Infinitivo,
-                           prefijo_ir => Prefijo,
-                           complemento => Complemento,
-                           posesion => Posesion,
-                           tokens => Tokens,
-                           texto_normalizado => normalizador:normalizar(Texto)}};
-                Error -> Error
+            Plural = Numero =:= plural orelse
+                     (is_integer(Cantidad) andalso Cantidad > 1),
+            case {Cantidad, Numero} of
+                {1, plural} -> {error, {cantidad_no_concuerda, 1, Lema}};
+                {N, singular} when is_integer(N), N > 1 ->
+                    {error, {cantidad_no_concuerda, N, Lema}};
+                _ ->
+                    {ok, #{clase => nominal, concepto => Concepto,
+                           plural => Plural, cantidad => Cantidad,
+                           poseedor => Poseedor}, P5}
             end;
-        Error -> Error
+        nada -> nada
     end.
 
-% Esta función identifica las palabras interrogativas y la función que cumple en la oración.
-sacar_interrogativo(["a", "quien" | R]) -> {"quien", objeto, R};
-
-sacar_interrogativo([P | R]) ->
-
-    % Comprueba si la primera palabra corresponde a un interrogativo conocido.
-    case lists:member(P, ["que", "cuando", "donde", "cuantos", "quien"]) of
-        true -> {P, case P of "quien" -> sujeto; "cuantos" -> cantidad;
-                            _ -> objeto end, R};
-        false -> {undefined, ninguno, [P | R]}
+articulo([P | Resto]) ->
+    case [x || #{categoria := "articulo"} <- axi_lexico:vocab(P)] of
+        [_ | _] -> {ok, P, Resto};
+        [] -> nada
     end;
-sacar_interrogativo([]) -> {undefined, ninguno, []}.
+articulo([]) -> nada.
 
-% Esta función busca la palabra "no" para determinar si la oración es negativa.
-sacar_negacion(Palabras) ->
-    case lists:member("no", Palabras) of
-        true -> {true, lists:delete("no", Palabras)};
-        false -> {false, Palabras}
-    end.
-
-% Esta función busca el verbo de la oración y reconoce algunas construcciones de futuro.
-encontrar_verbo(Palabras) ->
-    encontrar_verbo(Palabras, Palabras).
-
-encontrar_verbo([], _Todo) -> {error, verbo_no_reconocido};
-
-encontrar_verbo(["a", Inf | R], Todo) ->
-    case morfologia:analizar(Inf) of
-        {ok, _} -> encontrar_verbo(R, Todo);
-        _ -> encontrar_verbo_regular("a", Inf, R, Todo)
+%% <posesivo> ::= mi | tu | su | nuestro | ...  (rasgo: pronombre del poseedor)
+posesivo([P | Resto]) ->
+    case [R || #{categoria := "posesivo", rasgos := [R]} <- axi_lexico:vocab(P)] of
+        [Poseedor | _] -> {ok, Poseedor, Resto};
+        [] -> nada
     end;
+posesivo([]) -> nada.
 
-encontrar_verbo([P | R], Todo) ->
+%% <cantidad> ::= <numero>   (el normalizador ya pasó "quince" a "15")
+cantidad([P | Resto]) ->
+    case es_numero(P) of
+        true -> {ok, list_to_integer(P), Resto};
+        false -> nada
+    end;
+cantidad([]) -> nada.
 
-    % Intenta analizar la palabra como una forma verbal.
-    case morfologia:analizar(P) of
-        {ok, Datos} ->
-            case Datos of
-                % Si el verbo es "ir" y está seguido de "a" más un infinitivo, se entiende como una construcción de futuro.
-                #{raiz := "ir"} ->
-                    case R of
-                        ["a", Inf | _] ->
-                            {ok, P, Datos#{raiz => infinitivo_objetivo(Inf),
-                                           tiempo => futuro}, true, Inf};
-                        _ -> {ok, P, Datos, false, undefined}
+sustantivo([P | Resto]) ->
+    case [R || #{categoria := "sustantivo", rasgos := R} <- axi_lexico:vocab(P)] of
+        [[Lema, Numero] | _] -> {ok, {Lema, list_to_atom(Numero)}, Resto};
+        [] -> nada
+    end;
+sustantivo([]) -> nada.
+
+adjetivo([P | Resto]) ->
+    case [R || #{categoria := "adjetivo", rasgos := [R]} <- axi_lexico:vocab(P)] of
+        [Lema | _] -> {ok, Lema, Resto};
+        [] -> nada
+    end;
+adjetivo([]) -> nada.
+
+%% ------------------------------------------------------------
+%% <grupo_verbal> ::= <forma_de_ir> a <infinitivo>   (futuro con "ir a")
+%%                  | <verbo_conjugado>
+%% ------------------------------------------------------------
+grupo_verbal([P | Resto]) ->
+    case morfologia:analizar_todas(P) of
+        [] -> nada;
+        Lecturas ->
+            DeIr = [L || L = #{raiz := "ir"} <- Lecturas],
+            case {DeIr, Resto} of
+                {[#{persona := Pe, numero := N} | _], ["a", Inf | Resto2]} ->
+                    case morfologia:es_infinitivo(Inf) of
+                        true ->
+                            {ok, #{forma => P ++ " a " ++ Inf, perifrasis_ir => true,
+                                   lecturas => [#{raiz => Inf, persona => Pe,
+                                                  numero => N, tiempo => futuro}]},
+                             Resto2};
+                        false -> {error, {infinitivo_no_reconocido, Inf}}
                     end;
-                _ -> {ok, P, Datos, false, undefined}
-            end;
-            % Si la palabra no es un verbo, continúa buscando.
-        _ -> encontrar_verbo(R, Todo)
+                _ ->
+                    {ok, #{forma => P, perifrasis_ir => false, lecturas => Lecturas},
+                     Resto}
+            end
+    end;
+grupo_verbal([]) -> nada.
+
+%% ------------------------------------------------------------
+%% <postverbales> ::= { <complemento> }      (máximo dos)
+%% <complemento>  ::= a <sintagma_nominal> | a <pronombre>
+%%                  | <sintagma_nominal> | <pronombre>
+%% ------------------------------------------------------------
+postverbales(Palabras, Acc) when length(Acc) >= 2 ->
+    {ok, lists:reverse(Acc), Palabras};
+postverbales(["a" | Resto], Acc) ->
+    case sujeto(Resto) of
+        {ok, X, Resto2} -> postverbales(Resto2, [{con_a, X} | Acc]);
+        nada -> {error, {no_se_pudo_analizar, "a"}};
+        {error, _} = E -> E
+    end;
+postverbales(Palabras, Acc) ->
+    case sujeto(Palabras) of
+        {ok, X, Resto} -> postverbales(Resto, [{sin_a, X} | Acc]);
+        nada -> {ok, lists:reverse(Acc), Palabras};
+        {error, _} = E -> E
     end.
 
-% Esta función reconoce una construcción de futuro cuando aparece "a" seguida de un infinitivo.
-encontrar_verbo_regular("a", Inf, R, _Todo) ->
-    case listas_infinitivos() of
-        {ok, Infinitivos} ->
-            case lists:member(Inf, Infinitivos) of
-                true ->
-                    % Si el infinitivo está registrado, crea los datos del verbo.
-                    Persona = tercera, Numero = singular,
-                    {ok, Inf, #{raiz => Inf, persona => Persona,
-                                numero => Numero, tiempo => futuro}, true, Inf};
-                false -> encontrar_verbo(R, R)
-            end;
-        _ -> {error, verbo_no_reconocido}
+%% ============================================================
+%% Construcción de la representación intermedia
+%% ============================================================
+construir_ir(#{interrogativo := Inter, sn_interrogado := SnInter, sujeto := Pre,
+               negacion := Negacion, verbo := Verbo, postverbales := Post},
+             HaySigno) ->
+    Infinitivo = maps:get(raiz, hd(maps:get(lecturas, Verbo))),
+    Intransitivo = axi_lexico:intransitivo(Infinitivo),
+    case asignar_postverbales(Post, Pre, ninguno, Intransitivo, Inter) of
+        {error, _} = E -> E;
+        {Sujeto1, Objeto1} ->
+            case asignar_sn_interrogado(SnInter, Sujeto1, Objeto1, Intransitivo) of
+                {error, _} = E -> E;
+                {Sujeto2, Objeto2} ->
+                    case asignar_interrogativo(Inter, Sujeto2, Objeto2, Intransitivo) of
+                        {error, _} = E -> E;
+                        {InterIR, Sujeto3, Objeto3} ->
+                            Lectura = elegir_lectura(maps:get(lecturas, Verbo), Sujeto3),
+                            case sujeto_final(Sujeto3, Lectura) of
+                                {error, _} = E -> E;
+                                SujetoIR ->
+                                    Tipo = tipo(HaySigno, Inter, Pre, Post),
+                                    {ok, #{tipo => Tipo,
+                                           interrogativo => InterIR,
+                                           negacion => Negacion,
+                                           verbo => #{concepto => maps:get(raiz, Lectura),
+                                                      tiempo => maps:get(tiempo, Lectura),
+                                                      persona => maps:get(persona, Lectura),
+                                                      numero => maps:get(numero, Lectura),
+                                                      forma => maps:get(forma, Verbo)},
+                                           sujeto => SujetoIR,
+                                           objeto => Objeto3}}
+                            end
+                    end
+            end
     end.
 
-% Esta función lee el archivo de verbos y devuelve los infinitivos registrados.
-listas_infinitivos() ->
-    case file:read_file("data/verbos_es.txt") of
-        % Divide el contenido por líneas y elimina espacios sobrantes, además, descarta las líneas vacías y los comentarios.
-        {ok, B} -> {ok, [string:trim(L) || L <-
-                            string:split(unicode:characters_to_list(B), "\n", all),
-                            string:trim(L) =/= "", hd(string:trim(L)) =/= $#]};
+%% Lo que va después del verbo puede ser sujeto u objeto.
+%%  - con "a" delante: objeto ("vimos a ustedes")
+%%  - pronombre: sujeto si todavía no hay ("¿es él...?"), si no, objeto
+%%  - sustantivo: sujeto si el verbo es intransitivo y no hay sujeto
+%%    ("llegan quince naves", "¿dónde está tu planeta?"); si no, objeto
+asignar_postverbales([], Suj, Obj, _Intr, _Inter) -> {Suj, Obj};
+asignar_postverbales([{con_a, X} | R], Suj, ninguno, Intr, Inter) ->
+    asignar_postverbales(R, Suj, X, Intr, Inter);
+asignar_postverbales([{sin_a, X = #{clase := pronombre}} | R], ninguno, Obj, Intr, Inter) ->
+    asignar_postverbales(R, X, Obj, Intr, Inter);
+asignar_postverbales([{sin_a, X = #{clase := nominal}} | R], ninguno, Obj, true, Inter)
+  when not (is_map(Inter) andalso map_get(concepto, Inter) =:= "quien") ->
+    asignar_postverbales(R, X, Obj, true, Inter);
+asignar_postverbales([{_, X} | R], Suj, ninguno, Intr, Inter) ->
+    asignar_postverbales(R, Suj, X, Intr, Inter);
+asignar_postverbales([{_, X} | _], _Suj, _Obj, _Intr, _Inter) ->
+    {error, {demasiados_complementos, maps:get(concepto, X)}}.
+
+%% El sustantivo que acompaña a "cuántos" / "qué".
+asignar_sn_interrogado(ninguno, Suj, Obj, _Intr) -> {Suj, Obj};
+asignar_sn_interrogado(SN, ninguno, Obj, true) -> {SN, Obj};
+asignar_sn_interrogado(SN, Suj, ninguno, _Intr) -> {Suj, SN};
+asignar_sn_interrogado(SN, _Suj, _Obj, _Intr) ->
+    {error, {demasiados_complementos, maps:get(concepto, SN)}}.
+
+%% Papel del interrogativo en la frase.
+asignar_interrogativo(ninguno, Suj, Obj, _Intr) ->
+    {ninguno, Suj, Obj};
+asignar_interrogativo(#{concepto := C}, Suj, Obj, _Intr)
+  when C =:= "cuando"; C =:= "donde" ->
+    {#{concepto => C, rol => adverbio}, Suj, Obj};
+asignar_interrogativo(#{concepto := "cuantos"}, Suj, Obj, Intr) ->
+    case pregunta_cantidad(Suj) orelse pregunta_cantidad(Obj) of
+        true -> {#{concepto => "cuantos", rol => cantidad}, Suj, Obj};
+        false -> rol_de_participante("cuantos", Suj, Obj, Intr)
+    end;
+asignar_interrogativo(#{concepto := "quien", con_a := true}, Suj, ninguno, _Intr) ->
+    {#{concepto => "quien", rol => objeto}, Suj, interrogado("quien")};
+asignar_interrogativo(#{concepto := "quien"}, ninguno, Obj, _Intr) ->
+    {#{concepto => "quien", rol => sujeto}, interrogado("quien"), Obj};
+asignar_interrogativo(#{concepto := C}, Suj, Obj, Intr) ->
+    rol_de_participante(C, Suj, Obj, Intr).
+
+%% "qué" sin sustantivo (y "cuántos" solo) ocupa el hueco que falte.
+rol_de_participante(C, ninguno, Obj, true) ->
+    {#{concepto => C, rol => sujeto}, interrogado(C), Obj};
+rol_de_participante(C, Suj, ninguno, _Intr) ->
+    {#{concepto => C, rol => objeto}, Suj, interrogado(C)};
+rol_de_participante(C, ninguno, Obj, _Intr) ->
+    {#{concepto => C, rol => sujeto}, interrogado(C), Obj};
+rol_de_participante(C, _Suj, _Obj, _Intr) ->
+    {error, {interrogativo_sin_lugar, C}}.
+
+pregunta_cantidad(#{cantidad := interrogativa}) -> true;
+pregunta_cantidad(_) -> false.
+
+interrogado(C) -> #{clase => interrogativo, concepto => C}.
+
+%% Si la forma verbal es ambigua ("llego": yo llego / él llegó), se
+%% elige la lectura que concuerda con el sujeto.
+elegir_lectura([Unica], _Sujeto) -> Unica;
+elegir_lectura(Lecturas, Sujeto) ->
+    {Persona, Numero} = case Sujeto of
+        #{clase := pronombre, persona := P, numero := N} -> {P, N};
+        #{clase := nominal, plural := true} -> {tercera, plural};
+        #{clase := nominal} -> {tercera, singular};
+        #{clase := interrogativo} -> {tercera, singular};
+        ninguno -> {cualquiera, cualquiera}
+    end,
+    case [L || L = #{persona := P, numero := N} <- Lecturas,
+               P =:= Persona, N =:= Numero] of
+        [L | _] -> L;
+        [] -> hd(Lecturas)
+    end.
+
+%% El sujeto omitido se deduce de la persona y el número del verbo.
+sujeto_final(ninguno, #{persona := P, numero := N}) ->
+    case axi_lexico:sujeto_omitido(P, N) of
+        {ok, Pronombre} ->
+            #{clase => pronombre, concepto => Pronombre, persona => P,
+              numero => N, explicito => false};
         Error -> Error
-    end.
-
-% Esta función devuelve el infinitivo que se recibió sin realizar modificaciones.
-infinitivo_objetivo(Inf) -> Inf.
-
-% Esta función busca un pronombre personal que pueda funcionar como sujeto.
-sacar_sujeto(Palabras, Forma) ->
-    Pronombres = ["yo", "tu", "usted", "el", "ella", "nosotros", "nosotras",
-                  "ustedes", "ellos", "ellas"],
-    
-    % Obtiene las palabras que aparecen antes del verbo.
-    AntesDelVerbo = lists:takewhile(fun(P) -> P =/= Forma end, Palabras),
-    
-    % Filtra los pronombres que pueden funcionar como sujeto.
-    Candidatos = [P || P <- Palabras, lists:member(P, Pronombres),
-                        not es_posesivo_delante(P, Palabras),
-                        (P =/= "el" orelse lists:member("el", AntesDelVerbo)
-                         orelse es_pronombre_el(Palabras))],
-    case Candidatos of
-        [P | _] -> {P, lists:delete(P, Palabras)};
-        [] -> {undefined, Palabras}
-    end.
-
-% Esta función busca un sujeto nominal cuando no se encontró un pronombre personal.
-sacar_sujeto_nominal(Palabras, Forma, Infinitivo, Verbo, Interrogativo, Rol) ->
-    
-    % Obtiene la raíz del verbo
-    Raiz = maps:get(raiz, Verbo),
-
-    % Determina si el verbo pertenece a los casos tratados como intransitivos
-    % o si forma parte de una construcción de futuro.
-    Intransitivo = lists:member(Raiz, ["ser", "estar", "llegar", "venir"]) orelse
-                   Infinitivo =/= undefined,
-    case Intransitivo andalso not (Interrogativo =:= "quien" andalso Rol =:= sujeto) of
-        false -> {undefined, Palabras};
-        true ->
-            % Busca palabras que puedan ser sustantivos.
-            Nombres = [P || P <- Palabras, P =/= Forma,
-                            not es_numero(P),
-                            not lists:member(P, articulos_y_posesivos()),
-                            es_sustantivo(P)],
-            case Nombres of
-                [NombreOriginal | _] ->
-
-                    % Convierte el sustantivo a su forma singular.
-                    Nombre = singularizar(NombreOriginal),
-
-                    % Comprueba si aparece la palabra "reclamado" en alguna forma.
-                    Reclamado = lists:member("reclamados", Palabras) orelse
-                                lists:member("reclamadas", Palabras),
-                    
-                    % Construye el lema del sujeto.
-                    Lema = case {Nombre, Reclamado} of
-                        {"territorio", true} -> "territorio reclamado";
-                        _ -> Nombre
-                    end,
-
-                    % Busca un número dentro de las palabras de la oración.
-                    Numero = case [N || N <- Palabras, es_numero(N)] of
-                        [N | _] -> list_to_integer(N);
-                        [] -> undefined
-                    end,
-
-                    % Construye un mapa con la información del sujeto.
-                    Sujeto = #{lema => Lema,
-                               plural => es_plural(Nombre, Palabras),
-                               numero => Numero,
-                               posesion => posesivo_en(Palabras)},
-
-                    % Elimina del resto de palabras los elementos que ya se utilizaron.
-                    Restantes = [P || P <- Palabras, P =/= NombreOriginal,
-                                      P =/= Forma,
-                                      not lists:member(P, articulos_y_posesivos()),
-                                      not es_numero(P),
-                                      not es_adjetivo_reclamado(P)],
-                    {Sujeto, Restantes};
-                [] -> {undefined, Palabras}
-            end
-    end.
-
-% Devuelve la lista de artículos y palabras posesivas que se deben identificar.
-articulos_y_posesivos() ->
-    ["el","la","los","las","un","una","unos","unas","tu","tus",
-     "su","sus","mi","mis","nuestro","nuestra","nuestros","nuestras"].
-
-% Comprueba si una palabra está registrada como sustantivo en el léxico.
-es_sustantivo(P) ->
-    case axi_lexico:buscar_es(singularizar(P)) of
-        {ok, #{categoria := "sustantivo"}} -> true;
-        _ -> false
-    end.
-
-% Comprueba si una palabra corresponde a alguna forma de "reclamado".
-es_adjetivo_reclamado(P) ->
-    lists:member(P, ["reclamado","reclamados","reclamada","reclamadas"]).
-
-% Comprueba si "el" puede interpretarse como un pronombre personal.
-es_pronombre_el(["es", "el", "un" | _]) -> true;
-es_pronombre_el(["es", "el", "una" | _]) -> true;
-es_pronombre_el(["esta", "el" ]) -> true;
-es_pronombre_el(_) -> false.
-
-% Comprueba si "tu", "tus", "su" o "sus" funcionan como posesivos.
-es_posesivo_delante(P, Palabras) when P =:= "tu"; P =:= "tus";
-                                      P =:= "su"; P =:= "sus" ->
-    case siguiente_a(P, Palabras) of
-        undefined -> false;
-        Nombre ->
-            % Comprueba si la palabra siguiente es un sustantivo.
-            case axi_lexico:buscar_es(singularizar(Nombre)) of
-                {ok, #{categoria := "sustantivo"}} -> true;
-                _ -> false
-            end
     end;
-es_posesivo_delante(_, _) -> false.
+sujeto_final(S = #{clase := pronombre}, _) -> S#{explicito => true};
+sujeto_final(S, _) -> S.
 
-% Busca una palabra en la lista y devuelve la palabra que aparece después.
-siguiente_a(P, [P, N | _]) -> N;
-siguiente_a(P, [_ | R]) -> siguiente_a(P, R);
-siguiente_a(_, []) -> undefined.
+%% Pregunta si: hay signo de interrogación, hay palabra interrogativa,
+%% o el sujeto pronominal va después del verbo ("¿quieren ustedes paz?").
+tipo(true, _, _, _) -> pregunta;
+tipo(_, Inter, _, _) when Inter =/= ninguno -> pregunta;
+tipo(_, _, ninguno, [{sin_a, #{clase := pronombre}} | _]) -> pregunta;
+tipo(_, _, _, _) -> enunciado.
 
-% Determina el sujeto final cuando se trata de una pregunta con "quien".
-sujeto_final(undefined, Verbo, "quien", sujeto) ->
-    Verbo;
-
-% Si no se encontró un sujeto, conserva el verbo como referencia.
-sujeto_final(undefined, Verbo, _Interrogativo, _Rol) -> Verbo;
-
-% Si existe un sujeto, lo devuelve.
-sujeto_final(P, _Verbo, _Interrogativo, _Rol) -> P.
-
-% Ajusta algunos datos del verbo cuando la pregunta utiliza "quien" como sujeto.
-ajustar_verbo(Verbo, undefined, "quien", sujeto) ->
-    case Verbo of
-        % Modifica los datos cuando el verbo está en primera persona,
-        % singular y presente.
-        #{persona := primera, numero := singular, tiempo := presente} ->
-            Verbo#{persona => tercera, numero => singular, tiempo => pasado};
-        _ -> Verbo
-    end;
-ajustar_verbo(Verbo, _Sujeto, _Interrogativo, _Rol) -> Verbo.
-
-% Analiza las palabras restantes para identificar el complemento de la oración.
-complemento(Palabras, Forma, Infinitivo) ->
-
-    % Define las palabras que deben excluirse del complemento.
-    Excluir = [Forma] ++ case Infinitivo of undefined -> []; I -> [I] end,
-    
-    % Elimina verbos, pronombres, artículos y otras palabras que no forman
-    % parte del sustantivo que se busca como complemento.
-    Contenido = [P || P <- Palabras, not lists:member(P, Excluir),
-        not lists:member(P, ["yo","tu","usted","el","ella","nosotros",
-            "nosotras","ustedes","ellos","ellas","a","el","la","los",
-            "las","un","una","unos","unas","no","que","cuando",
-            "donde","cuantos","quien","tu","tus","nuestro","nuestra","nuestros",
-            "nuestras","mi","mis","su","sus"])],
-    
-    % Obtiene el primer número encontrado, si existe.
-    Numero = case [N || N <- Contenido, es_numero(N)] of
-        [N | _] -> list_to_integer(N);
-        [] -> undefined
-    end,
-
-    % Comprueba si aparece alguna forma del adjetivo "reclamado".
-    Reclamado = lists:any(fun(P) -> lists:member(P, ["reclamado", "reclamados",
-                                                     "reclamada", "reclamadas"])
-                          end, Contenido),
-    
-    % Convierte los sustantivos a singular y elimina los adjetivos identificados.
-    Nombres0 = [singularizar(P) || P <- Contenido, not es_numero(P),
-                                      P =/= "reclamado", P =/= "reclamados",
-                                      P =/= "reclamada", P =/= "reclamadas"],
-    
-    % Une "territorio" y "reclamado" cuando aparecen juntos.
-    Nombres = case {Nombres0, Reclamado} of
-        {["territorio" | R], true} -> ["territorio reclamado" | R];
-        _ -> Nombres0
-    end,
-    case Nombres of
-
-        % Si no hay sustantivos, devuelve un complemento indefinido.
-        [] -> {ok, undefined, posesivo_en(Palabras)};
-        [Nombre | _] ->
-
-            % Comprueba que el nombre esté registrado en el léxico.
-            case axi_lexico:buscar_es(Nombre) of
-                {ok, #{categoria := "sustantivo"}} ->
-                    {ok, #{lema => Nombre, numero => Numero,
-                           plural => es_plural(Nombre, Palabras)}, posesivo_en(Palabras)};
-                
-                % Devuelve un error si la palabra existe, pero no es sustantivo.
-                {ok, _} -> {error, {no_es_sustantivo, Nombre}};
-
-                % Devuelve un error si el sustantivo no está registrado.
-                _ -> {error, {sustantivo_no_registrado, Nombre}}
-            end
-    end.
-
-% Busca y devuelve el posesivo que aparece en la oración.
-posesivo_en(Palabras) ->
-    case [P || P <- Palabras,
-               lists:member(P, ["nuestro","nuestra","nuestros","nuestras",
-                                "mi","mis","tu","tus","su","sus"])] of
-        [P | _] -> P;
-        [] -> undefined
-    end.
-
-% Determina si un sustantivo está en plural.
-es_plural(Nombre, Palabras) ->
-    case Nombre of
-        % Caso especial para el sustantivo compuesto.
-        "territorio reclamado" -> lists:member("territorios", Palabras);
-
-        % Comprueba si aparece el nombre terminado en "s" o "es".
-        _ -> lists:any(fun(P) -> P =:= Nombre ++ "s" orelse
-                                 P =:= Nombre ++ "es" end, Palabras)
-    end.
-
-% Convierte algunas palabras conocidas de plural a singular.
-singularizar(P) ->
-    case P of
-        "naves" -> "nave";
-        "estrellas" -> "estrella";
-        "territorios" -> "territorio";
-        "mundos" -> "mundo";
-        "ciclos" -> "ciclo";
-        "mensajes" -> "mensaje";
-        "criaturas" -> "criatura";
-        _ -> P
-    end.
-
-% Comprueba si una palabra contiene un número entero.
 es_numero(P) ->
-    try _ = list_to_integer(P), true catch _:_ -> false end.
+    P =/= [] andalso lists:all(fun(C) -> C >= $0 andalso C =< $9 end, P).

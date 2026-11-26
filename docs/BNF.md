@@ -1,29 +1,140 @@
-# Gramática española para el traductor Axios
+# Gramáticas del traductor Axios
 
-El parser descendente recursivo implementa una gramática de frases cortas. Primero normaliza y tokeniza; después reconoce el interrogativo, la negación, el verbo y sus rasgos morfológicos, el sujeto explícito u omitido y un complemento nominal. Un término que no figura en los datos produce un rechazo explicativo y no se traduce por aproximación.
+Este documento describe las tres gramáticas que usa el sistema:
+
+1. La del **español**, que analiza `src/parser_es.erl` (descendente recursivo).
+2. La de **Kethari** y la de **Ozh**, que analiza `src/validador_alien.erl` antes de aprobar una traducción.
+
+Cada no terminal corresponde a una función con el mismo nombre en el código. Las palabras concretas (pronombres, sustantivos, sufijos, partículas) **no** están en el código: se consultan en la base de datos (`axi_lexico`). Solo las palabras gramaticales del español que forman la estructura (`a`, `no`, `ir`) aparecen como terminales de la BNF.
+
+---
+
+## 1. Español (`parser_es.erl`)
+
+Antes del análisis sintáctico el texto pasa por el normalizador (minúsculas, sin tildes, sin signos, números en cifras), el AFD léxico y el corrector. La gramática recibe palabras ya corregidas.
 
 ```text
-<entrada> ::= <pregunta> | <enunciado>
-<pregunta> ::= <pregunta_si_no> | <pregunta_interrogativa>
-<pregunta_si_no> ::= <sujeto_opcional> <negacion_opcional> <predicado> 
-<pregunta_interrogativa> ::= <interrogativo> <sujeto_opcional>
-                             <negacion_opcional> <predicado>
-<enunciado> ::= <sujeto_opcional> <negacion_opcional> <predicado>
-<interrogativo> ::= que | cuando | donde | cuantos | quien | a quien
-<sujeto_opcional> ::= <pronombre> | <sintagma_nominal> | vacio
-<negacion_opcional> ::= no | vacio
-<predicado> ::= <verbo_conjugado> <complemento>
-              | <forma_ir> a <infinitivo> <complemento>
-<complemento> ::= <sintagma_nominal> | vacio
-<sintagma_nominal> ::= <numero_opcional> <posesivo_opcional>
-                       <sustantivo> <plural_opcional>
-<plural_opcional> ::= s | es | vacio
+<oracion>          ::= [<interrogativo> [<sn_interrogado>]] [<sujeto>] [<negacion>]
+                       <grupo_verbal> <postverbales>
+
+<interrogativo>    ::= [a] <palabra_interrogativa>
+<palabra_interrogativa> ::= que | cuando | donde | cuantos | cuantas | quien | quienes
+<sn_interrogado>   ::= <sintagma_nominal>          (solo después de "cuantos")
+
+<sujeto>           ::= <sintagma_nominal> | <pronombre>
+<pronombre>        ::= yo | tu | usted | el | ella | nosotros | nosotras
+                     | ustedes | ellos | ellas
+<negacion>         ::= no
+
+<grupo_verbal>     ::= <forma_de_ir> a <infinitivo>        (futuro con "ir a")
+                     | <verbo_conjugado>
+
+<postverbales>     ::= ε | <complemento> | <complemento> <complemento>
+<complemento>      ::= a <sujeto> | <sujeto>
+
+<sintagma_nominal> ::= [<articulo>] [<posesivo>] [<cantidad>] <sustantivo> [<adjetivo>]
+<articulo>         ::= el | la | los | las | un | una | unos | unas
+<posesivo>         ::= mi | mis | tu | tus | su | sus | nuestro | nuestra | nuestros | nuestras
+<cantidad>         ::= <numero>          (0 a 9999; el normalizador ya convirtió las letras)
+<sustantivo>       ::= palabra con categoría "sustantivo" en el vocabulario (lema y número)
+<adjetivo>         ::= palabra con categoría "adjetivo" (por ahora solo "reclamado")
+<verbo_conjugado>  ::= forma que reconoce el analizador morfológico
+<infinitivo>       ::= infinitivo de la lista de verbos
 ```
 
-Los interrogativos aparecen al inicio en español. `a quién` se representa como interrogativo de objeto; el interrogativo simple `quién` es de sujeto si no hay sujeto explícito. El sujeto omitido se infiere de persona y número del verbo. Los sintagmas nominales se aceptan como sujeto en construcciones copulativas e intransitivas. Los artículos se descartan porque las lenguas del manual no los tienen. La cantidad se conserva como entero y el plural como rasgo independiente.
+### Reglas para decidir los papeles (sujeto / objeto)
 
-## Representación intermedia
+La BNF reconoce los constituyentes; estas reglas deciden qué papel cumple cada uno:
 
-`parser_es:analizar/1` devuelve un mapa con tipo de frase, interrogativo y su rol, sujeto, negación, lema y rasgos del verbo, complemento, número, plural y posesión. Los generadores consumen este mapa, no tokens en español.
+| Caso | Papel | Ejemplo |
+|---|---|---|
+| Complemento con `a` delante | objeto | «no vimos **a ustedes**» |
+| Pronombre después del verbo y no hay sujeto | sujeto | «¿es **él** una criatura?» |
+| Sustantivo después de un verbo **intransitivo** y no hay sujeto | sujeto | «¿dónde está **tu planeta**?», «llegan **quince naves**» |
+| Cualquier otro complemento | objeto | «vimos **dos estrellas**» |
+| `quien` sin `a` y sin otro sujeto | sujeto | «¿**quién** envió el mensaje?» |
+| `a quien` | objeto | «¿**a quién** escuchan ustedes?» |
+| `cuantos` + sustantivo | pregunta la cantidad de ese sustantivo | «¿**cuántos ciclos** esperan?» |
+| `cuando`, `donde` | adverbio | «¿**cuándo** llegan?» |
+| No hay sujeto | se deduce del verbo (tabla `regla_es`) | «¿cuándo llegan?» → ustedes |
 
-El parser de esta etapa se limita a la gramática anterior y a las formas verbales contenidas en `data/reglas_morfologicas.txt`. No intenta interpretar coordinaciones ni frases subordinadas.
+El verbo es transitivo o intransitivo según `data/verbos_es.txt`.
+
+**Pregunta o enunciado.** Es pregunta si el texto original trae `¿` o `?`, si hay palabra interrogativa, o si el pronombre sujeto va después del verbo («quieren ustedes paz»).
+
+**Formas ambiguas.** Sin tildes, «llego» puede ser *yo llego* o *él llegó*. El analizador morfológico devuelve las dos lecturas y el sintáctico elige la que concuerda con el sujeto.
+
+---
+
+## 2. Representación intermedia (IR)
+
+`parser_es:analizar/1` devuelve un mapa que no contiene ninguna palabra de Kethari ni de Ozh. Los conceptos se nombran con el lema español, que es la clave del léxico.
+
+```erlang
+#{tipo          => pregunta | enunciado,
+  interrogativo => ninguno | #{concepto => "cuando", rol => adverbio | sujeto | objeto | cantidad},
+  negacion      => true | false,
+  verbo         => #{concepto => "venir", tiempo => presente | pasado | futuro,
+                     persona => primera | segunda | tercera, numero => singular | plural,
+                     forma => "vendran"},
+  sujeto        => Participante,
+  objeto        => ninguno | Participante}
+
+Participante ::= #{clase => pronombre, concepto => "ustedes", explicito => true | false}
+               | #{clase => nominal, concepto => "nave", plural => true | false,
+                   cantidad => ninguno | 15 | interrogativa, poseedor => ninguno | "nosotros"}
+               | #{clase => interrogativo, concepto => "quien"}
+```
+
+Ejemplo: «¿Cuándo vendrán ustedes?»
+
+```erlang
+#{tipo => pregunta,
+  interrogativo => #{concepto => "cuando", rol => adverbio},
+  negacion => false,
+  verbo => #{concepto => "venir", tiempo => futuro, persona => tercera, numero => plural, ...},
+  sujeto => #{clase => pronombre, concepto => "ustedes", explicito => true},
+  objeto => ninguno}
+```
+
+---
+
+## 3. Kethari (`validador_alien.erl`)
+
+```text
+<k_oracion>    ::= [<k_interrogativo>] { <k_sintagma> } <k_verbo> [ka]
+<k_sintagma>   ::= <k_pronombre>
+                 | [<k_pronombre>] [<k_numero>] <k_sustantivo>      (poseedor delante)
+<k_verbo>      ::= [nu] <raiz_verbal> [ok | ime]
+<k_sustantivo> ::= <raiz_nominal> [esh]
+<k_numero>     ::= <cifra> { - <cifra> }
+```
+
+Restricciones que se comprueban:
+
+- Si hay palabra interrogativa, va al principio y la frase termina en `ka`.
+- Debe haber sujeto (al menos un sintagma), salvo que el interrogativo sea `sem` (quién).
+- El verbo va al final (antes de `ka`).
+- Un número va delante de un sustantivo; si vale más de 1, el sustantivo lleva `esh`.
+
+## 4. Ozh (`validador_alien.erl`)
+
+```text
+<o_oracion>    ::= [ʔoka | venu] [ne] <o_verbo> <particula> { <o_sintagma> } [<o_interrogativo>]
+<o_verbo>      ::= [ʔa] <raiz_verbal>
+<particula>    ::= zi | mar | tho
+<o_sintagma>   ::= <o_pronombre>
+                 | [<o_numero>] <o_sustantivo> [<o_pronombre>]           (poseedor detrás)
+<o_numero>     ::= <cifra> { - <cifra> }
+```
+
+Restricciones que se comprueban:
+
+- La partícula va justo después del verbo.
+- Si hay palabra interrogativa, va al final y el verbo lleva `ʔa-`.
+- Debe haber sujeto, salvo que el interrogativo sea `wis` (quién).
+- Los sustantivos no tienen plural (una forma como `goresh` no se reconoce).
+
+Las marcas (`ka`, `nu`, `ok`, `ime`, `esh`, `ʔoka`, `venu`, `ne`, `ʔa`, `zi`, `mar`, `tho`) se leen de la tabla `regla_alien` de la base de datos.
+
+Además de la gramática, el traductor compara lo que leyó el validador (pregunta, negación, tiempo) con la IR: si no coinciden, la traducción no se aprueba.
