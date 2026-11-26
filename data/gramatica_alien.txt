@@ -1,0 +1,30 @@
+# Marcas gramaticales del Manual v0.7 (secciones 3.3 y 3.4).
+#
+# Este archivo almacena las marcas gramaticales de los idiomas Kethari y Ozh.
+# El programa consulta estos datos desde la base de datos para reconocer
+# las reglas gramaticales durante el análisis morfológico.
+#
+# Formato: lengua|regla|valor
+#
+# lengua: idioma al que pertenece la marca.
+# regla: función gramatical que cumple.
+# valor: símbolo o partícula utilizada para representar esa función.
+#
+# Las marcas se mantienen en la base de datos y no están escritas
+# en el código del programa.
+
+kethari|sufijo_pasado|ok
+kethari|sufijo_futuro|ime
+kethari|prefijo_negacion|nu
+kethari|sufijo_plural|esh
+kethari|particula_pregunta|ka
+kethari|separador_numero|-
+ozh|marca_pasado|ʔoka
+ozh|marca_futuro|venu
+ozh|negacion|ne
+ozh|prefijo_pregunta|ʔa
+ozh|particulas|zi,mar,tho
+ozh|separador_numero|-
+# Partícula que se pone después del verbo (decisión provisional registrada en la bitácora de la semana 2).
+ozh|particula_enunciado|zi
+ozh|particula_pregunta|mar
