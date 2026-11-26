@@ -1,0 +1,32 @@
+# Estado de la base: manual v0.7 + señales semana 1 + señales y corrección semana 2.
+# Formato: tipo|frase en español|Kethari esperado|Ozh esperado
+afirmativa|Nosotros queremos paz.|anul parn thal|lom zi ʔenka ilu
+afirmativa|Yo espero cinco ciclos.|an pai lunesh tep|bo zi ʔen ulo drüm
+afirmativa|Ustedes enviaron un mensaje.|ulesh ombra salok|ʔoka dra zi shavi vesh
+afirmativa|Quince naves llegaron.|ti-pai kumesh vinok|ʔoka sur zi ois-ulo gor
+afirmativa|Vamos a visitar su planeta.|anul ulesh vael dunime|venu kesh zi ʔenka thüm shavi
+afirmativa|Ellos escucharon nuestro mensaje.|iresh anul ombra rhuok|ʔoka nem zi oruvi vesh ʔenka
+afirmativa|Él es una criatura.|ir yorr mi|ha zi oru fen
+afirmativa|Nosotros vimos dos estrellas.|anul ra sorinesh korok|ʔoka ʔim zi ʔenka dav ral
+afirmativa|Las naves van a llegar.|kumesh vinime|venu sur zi gor
+afirmativa|Yo enviaré agua.|an dahl salime|venu dra zi ʔen naʔ
+negativa|Ellos no quieren paz.|iresh parn nuthal|ne lom zi oruvi ilu
+negativa|Ustedes no hablan.|ulesh nular|ne tal zi shavi
+negativa|Nosotros no vimos naves.|anul kumesh nukorok|ʔoka ne ʔim zi ʔenka gor
+negativa|Yo no esperaré.|an nutepime|venu ne bo zi ʔen
+negativa|No vamos a enviar mensajes.|anul ombraesh nusalime|venu ne dra zi ʔenka vesh
+pregunta|¿Cuándo vendrán ustedes?|kom ulesh vinime ka|venu ʔasur mar shavi wem
+pregunta|¿Quién envió el mensaje?|sem ombra salok ka|ʔoka ʔadra mar vesh wis
+pregunta|¿Cuándo llegan?|kom ulesh vin ka|ʔasur mar shavi wem
+pregunta|¿Dónde está su planeta?|dor ulesh vael mi ka|ʔaha mar thüm shavi wor
+pregunta|¿Cuántas naves enviaron ustedes?|kai ulesh kumesh salok ka|ʔoka ʔadra mar shavi gor wak
+pregunta|¿Qué quieren ustedes?|kel ulesh thal ka|ʔalom mar shavi wu
+pregunta|¿A quién escuchan ustedes?|sem ulesh rhu ka|ʔanem mar shavi wis
+pregunta|¿Es él una criatura?|ir yorr mi ka|ʔaha mar oru fen
+pregunta|¿Quieren ustedes paz?|ulesh parn thal ka|ʔalom mar shavi ilu
+pregunta|¿Van a visitar nuestro mundo?|ulesh anul vael dunime ka|venu ʔakesh mar shavi thüm ʔenka
+pregunta|cuantos ciclos esperan|kai ulesh lunesh tep ka|ʔabo mar shavi drüm wak
+pregunta|¿Ustedes no hablan?|ulesh nular ka|ne ʔatal mar shavi
+pregunta|¿Dónde está la luz?|dor zett mi ka|ʔaha mar osk wor
+pregunta|¿Cuándo llegaron tres naves?|kom sel kumesh vinok ka|ʔoka ʔasur mar kru gor wem
+pregunta|quien escucha nuestro mensaje|sem anul ombra rhu ka|ʔanem mar vesh ʔenka wis
