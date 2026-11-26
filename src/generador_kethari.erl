@@ -1,255 +1,96 @@
+%% ============================================================
+%% generador_kethari: escribe la IR en Kethari (Manual v0.7, 3.3).
+%%
+%% Reglas que aplica:
+%%  1. Orden sujeto - objeto - verbo.
+%%  2. El sujeto aparece siempre (si se omitió en español, se pone el
+%%     pronombre que deduce el analizador).
+%%  3. Tiempo con sufijo en el verbo: pasado / futuro / nada (presente).
+%%  4. Negación con prefijo en el verbo.
+%%  5. Plural con sufijo en el sustantivo, también con número.
+%%  6. Números delante del sustantivo.
+%%  7. Preguntas terminan en la partícula; la palabra interrogativa va
+%%     al principio.
+%%  8. El poseedor va delante de lo poseído.
+%%  9. No hay artículos.
+%% Las palabras y las marcas (sufijos, partículas) salen de la base de
+%% datos. Si falta una palabra, no se inventa: se devuelve la razón.
+%%
+%% Devuelve {ok, Texto, PalabrasUsadas} o {error, Motivo}.
+%% PalabrasUsadas = [{PalabraKethari, Significado, Fuente}] y se guarda
+%% en el historial ("qué se creía que significaba cada palabra").
+%% ============================================================
 -module(generador_kethari).
 -export([generar/1]).
 
-% Función principal: recibe la representación intermedia (IR)
-% y genera una oración traducida al idioma Kethari.
+-define(L, kethari).
+
 generar(IR) ->
-    % Obtiene el sujeto, complemento y verbo de la oración.
-    case {sujeto(IR), complemento(IR), verbo(IR)} of
-        {{ok, Sujeto}, {ok, Objeto}, {ok, Verbo}} ->
-
-            % Busca la palabra interrogativa en el diccionario.
-            Inter = palabra_interrogativa(maps:get(interrogativo, IR)),
-
-            % Comprueba si la oración es una pregunta.
-            Q = maps:get(tipo, IR) =:= pregunta,
-
-            % Si "quién" cumple el papel de sujeto, no se repite el sujeto.
-            SujetoEnFrase = case {maps:get(interrogativo, IR),
-                                maps:get(rol_interrogativo, IR)} of
-                {"quien", sujeto} -> [];
-                _ -> [Sujeto]
-            end,
-
-            % Construye la oración en el orden:
-            % Interrogativo + Sujeto + Complemento + Verbo.
-            % Si es pregunta, agrega "ka" al final.
-            Partes = Inter ++ SujetoEnFrase ++ Objeto ++ [Verbo] ++
-                     case Q of true -> ["ka"]; false -> [] end,
-
-            % Une todas las palabras separándolas por espacios.
-            {ok, string:join(Partes, " ")};
-
-        % Devuelve el error correspondiente si falla
-        % la generación del sujeto, complemento o verbo.
-        {{error, R}, _, _} -> {error, R};
-        {_, {error, R}, _} -> {error, R};
-        {_, _, {error, R}} -> {error, R}
+    try
+        Inicio = interrogativo(maps:get(interrogativo, IR)),
+        Sujeto = participante(maps:get(sujeto, IR)),
+        Objeto = participante(maps:get(objeto, IR)),
+        Verbo = [verbo(IR)],
+        Final = case maps:get(tipo, IR) of
+            pregunta -> [{regla(particula_pregunta), []}];
+            enunciado -> []
+        end,
+        Piezas = Inicio ++ Sujeto ++ Objeto ++ Verbo ++ Final,
+        Texto = string:join([T || {T, _} <- Piezas], " "),
+        {ok, Texto, lists:append([U || {_, U} <- Piezas])}
+    catch
+        throw:{no_traducible, Motivo} -> {error, Motivo}
     end.
 
-% --------------------------------------------------
-% GENERACIÓN DEL SUJETO
-% --------------------------------------------------
+%% La palabra interrogativa va al principio.
+interrogativo(ninguno) -> [];
+interrogativo(#{concepto := C}) -> [palabra(C)].
 
-sujeto(IR) ->
-    % Obtiene el sujeto desde la representación intermedia.
-    SujetoIR = maps:get(sujeto, IR),
+%% Un participante (sujeto u objeto) se convierte en una o más palabras.
+participante(ninguno) -> [];
+participante(#{clase := interrogativo}) -> [];      % ya está al principio
+participante(#{clase := pronombre, concepto := C}) -> [palabra(C)];
+participante(#{clase := nominal} = SN) ->
+    poseedor(maps:get(poseedor, SN)) ++
+        cantidad(maps:get(cantidad, SN)) ++
+        [sustantivo(SN)].
 
-    % Comprueba si el sujeto está escrito explícitamente.
-    Datos = case maps:get(sujeto_explicito, IR) of
-        true when is_map(SujetoIR) -> sujeto_nominal(SujetoIR);
-        true -> axi_lexico:buscar_es(SujetoIR);
+poseedor(ninguno) -> [];
+poseedor(Pronombre) -> [palabra(Pronombre)].
 
-        % Si no está explícito, conserva los datos
-        % necesarios para inferir el pronombre.
-        false -> {ok, #{es => SujetoIR}}
-    end,
+cantidad(N) when is_integer(N) ->
+    case axi_numeros:generar(?L, N) of
+        {ok, [Texto]} -> [{Texto, [{Texto, integer_to_list(N), "tabla-numeros"}]}];
+        {error, Motivo} -> throw({no_traducible, Motivo})
+    end;
+cantidad(_) -> [].
 
-    case Datos of
-        {ok, #{es := P} = D} ->
-
-            % Trata especialmente el pronombre "nosotros/nosotras".
-            % Su traducción cambia dependiendo del tiempo verbal.
-            case P =:= "nosotros" orelse P =:= "nosotras" of
-                true ->
-                    case maps:get(tiempo, maps:get(verbo, IR)) of
-                        pasado -> {ok, "anir"};
-                        _ -> {ok, "anul"}
-                    end;
-
-                % Si existe una traducción directa en Kethari,
-                % la utiliza; de lo contrario, infiere el pronombre.
-                _ -> case maps:find(kethari, D) of
-                {ok, K} -> {ok, K};
-                error -> inferir_pronombre(P, IR)
-            end
-            end;
-        Error -> Error
+sustantivo(#{concepto := C, plural := Plural}) ->
+    {Base, Uso} = palabra(C),
+    case Plural of
+        true -> {Base ++ regla(sufijo_plural), Uso};
+        false -> {Base, Uso}
     end.
-
-% --------------------------------------------------
-% GENERACIÓN DE SUJETOS NOMINALES
-% --------------------------------------------------
-
-sujeto_nominal(#{lema := Lema} = N) ->
-
-    % Busca el sustantivo en el diccionario español-Kethari.
-    case axi_lexico:buscar_es(Lema) of
-        {ok, D} ->
-            Base = maps:get(kethari, D),
-
-            % Comprueba si el sustantivo tiene equivalencia
-            % y genera la expresión numérica correspondiente.
-            case {Base, axi_numeros:generar(kethari, maps:get(numero, N))} of
-                {"-", _} -> {error, {sin_equivalencia_kethari, Lema}};
-
-                {_, {ok, Numeros}} ->
-
-                    % Agrega "esh" cuando el sustantivo está en plural.
-                    Nome = case maps:get(plural, N) of
-                        true -> Base ++ "esh";
-                        false -> Base
-                    end,
-
-                    % Agrega el marcador de posesión si existe.
-                    Poss = case maps:get(posesion, N) of
-                        undefined -> [];
-                        P -> [axi_lexico:posesivo(P, singular)]
-                    end,
-
-                    % Une posesivo, número y sustantivo.
-                    {ok, string:join(Poss ++ Numeros ++ [Nome], " ")};
-
-                {_, Error} -> Error
-            end;
-        Error -> Error
-    end.
-
-% --------------------------------------------------
-% INFERENCIA DE PRONOMBRES
-% --------------------------------------------------
-
-% Determina el pronombre Kethari según la persona y el número.
-% También tiene en cuenta el pasado para la primera persona plural.
-
-inferir_pronombre(#{persona := primera, numero := singular}, _) ->
-    {ok, "an"};
-
-inferir_pronombre(#{persona := segunda, numero := singular}, _) ->
-    {ok, "ul"};
-
-inferir_pronombre(#{persona := primera, numero := plural, tiempo := pasado}, _) ->
-    {ok, "anir"};
-
-inferir_pronombre(#{persona := primera, numero := plural}, _) ->
-    {ok, "anul"};
-
-inferir_pronombre(#{persona := segunda, numero := plural}, _) ->
-    {ok, "ulesh"};
-
-inferir_pronombre(#{persona := tercera, numero := plural}, _) ->
-    {ok, "iresh"};
-
-% Si no coincide con ningún caso anterior, utiliza "ir".
-inferir_pronombre(_, _) -> {ok, "ir"}.
-
-% --------------------------------------------------
-% GENERACIÓN DEL COMPLEMENTO
-% --------------------------------------------------
-
-complemento(IR) ->
-
-    % Comprueba si la oración tiene un complemento.
-    case maps:get(complemento, IR) of
-        undefined -> {ok, []};
-
-        #{lema := Lema} = C ->
-
-            % Busca el complemento en el diccionario.
-            case axi_lexico:buscar_es(Lema) of
-                {ok, D} ->
-                    Base = maps:get(kethari, D),
-
-                    % Verifica que exista una traducción.
-                    case Base of
-                        "-" -> {error, {sin_equivalencia_kethari, Lema}};
-
-                        _ ->
-
-                            % Genera el número si el complemento lo necesita.
-                            case numero(maps:get(numero, C)) of
-                                {ok, N} ->
-
-                                    % Agrega "esh" para formar el plural.
-                                    Nombre = case maps:get(plural, C) of
-                                        true -> Base ++ "esh";
-                                        false -> Base
-                                    end,
-
-                                    % Agrega el posesivo cuando existe.
-                                    case maps:get(posesion, IR) of
-                                        undefined -> {ok, N ++ [Nombre]};
-                                        P -> {ok, [axi_lexico:posesivo(P, singular)] ++
-                                                 N ++ [Nombre]}
-                                    end;
-
-                                Error -> Error
-                            end
-                    end;
-                Error -> Error
-            end
-    end.
-
-% --------------------------------------------------
-% GENERACIÓN DEL NÚMERO
-% --------------------------------------------------
-
-% Si no hay número, devuelve una lista vacía.
-numero(undefined) -> {ok, []};
-
-% Si existe un número, solicita su traducción al módulo axi_numeros.
-numero(N) -> axi_numeros:generar(kethari, N).
-
-% --------------------------------------------------
-% GENERACIÓN DEL VERBO
-% --------------------------------------------------
 
 verbo(IR) ->
+    #{concepto := C, tiempo := Tiempo} = maps:get(verbo, IR),
+    {Base, Uso} = palabra(C),
+    Negacion = case maps:get(negacion, IR) of
+        true -> regla(prefijo_negacion);
+        false -> ""
+    end,
+    Sufijo = case Tiempo of
+        pasado -> regla(sufijo_pasado);
+        futuro -> regla(sufijo_futuro);
+        presente -> ""
+    end,
+    {Negacion ++ Base ++ Sufijo, Uso}.
 
-    % Obtiene la raíz verbal de la representación intermedia.
-    Raiz = maps:get(raiz, maps:get(verbo, IR)),
-
-    % Busca el verbo en el diccionario.
-    case axi_lexico:buscar_es(Raiz) of
-        {ok, D} ->
-            Base = maps:get(kethari, D),
-
-            % Obtiene el tiempo verbal.
-            Tiempo = maps:get(tiempo, maps:get(verbo, IR)),
-
-            % Agrega el sufijo según el tiempo:
-            % pasado = "ok", futuro = "ime", presente = sin sufijo.
-            Sufijo = case Tiempo of
-                pasado -> "ok";
-                futuro -> "ime";
-                _ -> ""
-            end,
-
-            % Si la oración es negativa, agrega el prefijo "nu".
-            Neg = case maps:get(negacion, IR) of
-                true -> "nu";
-                false -> ""
-            end,
-
-            % Construye el verbo con negación, raíz y tiempo.
-            {ok, Neg ++ Base ++ Sufijo};
-
-        Error -> Error
+%% Busca el concepto en el léxico vigente.
+palabra(Concepto) ->
+    case axi_lexico:traducir(?L, Concepto) of
+        {ok, #{palabra := P, significado := S, fuente := F}} -> {P, [{P, S, F}]};
+        {error, Motivo} -> throw({no_traducible, Motivo})
     end.
 
-% --------------------------------------------------
-% GENERACIÓN DE PALABRAS INTERROGATIVAS
-% --------------------------------------------------
-
-% Si no existe una palabra interrogativa, no agrega nada.
-palabra_interrogativa(undefined) -> [];
-
-palabra_interrogativa(P) ->
-
-    % Busca la palabra interrogativa en el diccionario.
-    case axi_lexico:buscar_es(P) of
-        {ok, D} -> [maps:get(kethari, D)];
-
-        % Si no se encuentra, devuelve una lista vacía.
-        _ -> []
-    end.
+regla(Nombre) -> axi_lexico:regla(?L, Nombre).
