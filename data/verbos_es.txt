@@ -27,3 +27,4 @@ hacer|transitivo
 decir|transitivo
 poder|transitivo
 saber|transitivo
+haber|intransitivo

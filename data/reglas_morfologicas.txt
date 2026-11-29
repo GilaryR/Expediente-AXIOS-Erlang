@@ -89,6 +89,7 @@ irregular|estas|estar|segunda|singular|presente
 irregular|estamos|estar|primera|plural|presente
 irregular|estuve|estar|primera|singular|pasado
 irregular|estuvimos|estar|primera|plural|pasado
+irregular|hay|haber|tercera|singular|presente
 # sufijo|terminacion|final_infinitivo|persona|numero|tiempo
 sufijo|aremos|ar|primera|plural|futuro
 sufijo|ereis|er|segunda|plural|futuro
