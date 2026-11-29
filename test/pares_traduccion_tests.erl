@@ -1,33 +1,49 @@
 %% ============================================================
-%% pares_traduccion_tests: pruebas de integración extremo a extremo.
+%% pares_traduccion_tests: los 30 pares de prueba del equipo.
 %%
-%% Evalúa los 30 casos de test/pares_traduccion.txt (10 afirmativas,
-%% 5 negativas y 15 preguntas) verificando que todas salgan aprobadas
-%% y coincidan con las traducciones esperadas en Kethari y Ozh.
+%% Cada línea de test/pares_traduccion.txt dice qué debe pasar con una
+%% frase: si se aprueba, si falta una lengua o si se rechaza, qué texto
+%% debe salir en Kethari y en Ozh, y qué motivo debe explicar el sistema
+%% cuando no traduce. Reparto: 10 afirmativas, 5 negativas, 15 preguntas.
 %% ============================================================
 -module(pares_traduccion_tests).
 -include_lib("eunit/include/eunit.hrl").
 
-%% Ejecuta los 30 casos sobre una base cargada con el manual y las señales.
+%% Ejecuta los 30 casos sobre una base con el manual y las señales.
 pares_test_() ->
     {setup, fun prueba_util:base_con_senales/0, fun prueba_util:terminar/1,
-     fun(_) -> [{Frase, fun() -> probar(Frase, K, O) end} || {_, Frase, K, O} <- pares()] end}.
+     fun(_) -> [{Frase, fun() -> probar(Caso) end} || Caso = {_, Frase, _, _, _, _, _} <- pares()] end}.
 
-%% Verifica que el archivo mantenga exactamente la distribución 10/5/15.
+%% El archivo mantiene el reparto 10/5/15 y mezcla casos que se traducen
+%% con casos que no.
 reparto_test() ->
-    Tipos = [T || {T, _, _, _} <- pares()],
-    ?assertEqual(30, length(Tipos)),
+    Casos = pares(),
+    Tipos = [T || {T, _, _, _, _, _, _} <- Casos],
+    Resultados = [R || {_, _, R, _, _, _, _} <- Casos],
+    ?assertEqual(30, length(Casos)),
     ?assertEqual(10, length([x || "afirmativa" <- Tipos])),
     ?assertEqual(5, length([x || "negativa" <- Tipos])),
-    ?assertEqual(15, length([x || "pregunta" <- Tipos])).
+    ?assertEqual(15, length([x || "pregunta" <- Tipos])),
+    ?assert(lists:member("aprobada", Resultados)),
+    ?assert(lists:member("no_aprobada", Resultados)),
+    ?assert(lists:member("rechazada", Resultados)).
 
-%% Traduce una frase y comprueba aprobación y equivalencia exacta en ambas lenguas.
-probar(Frase, KethariEsperado, OzhEsperado) ->
+%% Traduce la frase y compara resultado, textos y motivo.
+probar({_Tipo, Frase, Resultado, Kethari, Ozh, Motivo, _Demuestra}) ->
     {ok, R} = traductor:traducir(Frase),
-    ?assertEqual({Frase, aprobada}, {Frase, maps:get(estado, R)}),
-    ?assertEqual(KethariEsperado, maps:get(texto, maps:get(kethari, R))),
-    ?assertEqual(OzhEsperado, maps:get(texto, maps:get(ozh, R))).
+    ?assertEqual({Frase, list_to_atom(Resultado)}, {Frase, maps:get(estado, R)}),
+    ?assertEqual({Frase, kethari, Kethari}, {Frase, kethari, texto(maps:get(kethari, R))}),
+    ?assertEqual({Frase, ozh, Ozh}, {Frase, ozh, texto(maps:get(ozh, R))}),
+    case Motivo of
+        "-" -> ?assertNot(maps:is_key(explicacion, R));
+        _ -> ?assertNotEqual({Frase, nomatch},
+                             {Frase, string:find(maps:get(explicacion, R), Motivo)})
+    end.
 
-%% Carga y parsea las líneas del archivo de casos de prueba.
+%% Texto de una lengua, o "-" si no hubo traducción.
+texto(#{estado := aprobada, texto := T}) -> T;
+texto(_) -> "-".
+
+%% Lee los casos del archivo.
 pares() ->
     [list_to_tuple(Campos) || Campos <- axi_semillas:lineas("test/pares_traduccion.txt")].
