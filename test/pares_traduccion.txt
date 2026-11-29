@@ -1,32 +1,40 @@
-# Estado de la base: manual v0.7 + señales semana 1 + señales y corrección semana 2.
-# Formato: tipo|frase en español|Kethari esperado|Ozh esperado
-afirmativa|Nosotros queremos paz.|anul parn thal|lom zi ʔenka ilu
-afirmativa|Yo espero cinco ciclos.|an pai lunesh tep|bo zi ʔen ulo drüm
-afirmativa|Ustedes enviaron un mensaje.|ulesh ombra salok|ʔoka dra zi shavi vesh
-afirmativa|Quince naves llegaron.|ti-pai kumesh vinok|ʔoka sur zi ois-ulo gor
-afirmativa|Vamos a visitar su planeta.|anul ulesh vael dunime|venu kesh zi ʔenka thüm shavi
-afirmativa|Ellos escucharon nuestro mensaje.|iresh anul ombra rhuok|ʔoka nem zi oruvi vesh ʔenka
-afirmativa|Él es una criatura.|ir yorr mi|ha zi oru fen
-afirmativa|Nosotros vimos dos estrellas.|anul ra sorinesh korok|ʔoka ʔim zi ʔenka dav ral
-afirmativa|Las naves van a llegar.|kumesh vinime|venu sur zi gor
-afirmativa|Yo enviaré agua.|an dahl salime|venu dra zi ʔen naʔ
-negativa|Ellos no quieren paz.|iresh parn nuthal|ne lom zi oruvi ilu
-negativa|Ustedes no hablan.|ulesh nular|ne tal zi shavi
-negativa|Nosotros no vimos naves.|anul kumesh nukorok|ʔoka ne ʔim zi ʔenka gor
-negativa|Yo no esperaré.|an nutepime|venu ne bo zi ʔen
-negativa|No vamos a enviar mensajes.|anul ombraesh nusalime|venu ne dra zi ʔenka vesh
-pregunta|¿Cuándo vendrán ustedes?|kom ulesh vinime ka|venu ʔasur mar shavi wem
-pregunta|¿Quién envió el mensaje?|sem ombra salok ka|ʔoka ʔadra mar vesh wis
-pregunta|¿Cuándo llegan?|kom ulesh vin ka|ʔasur mar shavi wem
-pregunta|¿Dónde está su planeta?|dor ulesh vael mi ka|ʔaha mar thüm shavi wor
-pregunta|¿Cuántas naves enviaron ustedes?|kai ulesh kumesh salok ka|ʔoka ʔadra mar shavi gor wak
-pregunta|¿Qué quieren ustedes?|kel ulesh thal ka|ʔalom mar shavi wu
-pregunta|¿A quién escuchan ustedes?|sem ulesh rhu ka|ʔanem mar shavi wis
-pregunta|¿Es él una criatura?|ir yorr mi ka|ʔaha mar oru fen
-pregunta|¿Quieren ustedes paz?|ulesh parn thal ka|ʔalom mar shavi ilu
-pregunta|¿Van a visitar nuestro mundo?|ulesh anul vael dunime ka|venu ʔakesh mar shavi thüm ʔenka
-pregunta|cuantos ciclos esperan|kai ulesh lunesh tep ka|ʔabo mar shavi drüm wak
-pregunta|¿Ustedes no hablan?|ulesh nular ka|ne ʔatal mar shavi
-pregunta|¿Dónde está la luz?|dor zett mi ka|ʔaha mar osk wor
-pregunta|¿Cuándo llegaron tres naves?|kom sel kumesh vinok ka|ʔoka ʔasur mar kru gor wem
-pregunta|quien escucha nuestro mensaje|sem anul ombra rhu ka|ʔanem mar vesh ʔenka wis
+# 30 pares de prueba del equipo (sección 5.7): 10 afirmativas, 5 negativas, 15 preguntas.
+# Muestran cómo funciona el sistema: frases que se traducen y frases que no,
+# con el motivo que explica el sistema (condición 1: no se inventa).
+# Estado de la base: manual v0.7 + señales de la semana 1 + señales y corrección de la semana 2.
+#
+# Formato: tipo|frase|resultado esperado|Kethari esperado|Ozh esperado|motivo esperado|qué demuestra
+#   resultado: aprobada (sale en las dos lenguas), no_aprobada (falta una lengua),
+#              rechazada (no se pudo analizar la frase en español)
+#   "-" = no hay traducción o no hay motivo
+#   motivo: texto que debe aparecer en la explicación del sistema
+afirmativa|Nosotros queremos paz.|aprobada|anul parn thal|lom zi ʔenka ilu|-|Igual a la señal del día 2 en Kethari
+afirmativa|Quince naves llegaron.|aprobada|ti-pai kumesh vinok|ʔoka sur zi ois-ulo gor|-|Número según la tabla (15 = ti-pai), plural y pasado
+afirmativa|Vamos a visitar su planeta.|aprobada|anul ulesh vael dunime|venu kesh zi ʔenka thüm shavi|-|Futuro con ir a, sujeto omitido y posesivo
+afirmativa|Ellos escucharon nuestro mensaje.|aprobada|iresh anul ombra rhuok|ʔoka nem zi oruvi vesh ʔenka|-|Poseedor delante en Kethari y detrás en Ozh
+afirmativa|Yo enviaré agua.|aprobada|an dahl salime|venu dra zi ʔen naʔ|-|Futuro con sufijo en Kethari y marca venu en Ozh
+afirmativa|Nosotros esperaremos seis ciclos.|no_aprobada|-|venu bo zi ʔenka sab drüm|cifra «6»|Kethari no tiene la cifra 6 en la tabla
+afirmativa|Nosotros vimos veintiséis estrellas.|no_aprobada|-|ʔoka ʔim zi ʔenka dav-sab ral|cifra «6»|Frase de la señal del día 10: no se usa el número de la señal
+afirmativa|Ellos visitaron la tierra.|no_aprobada|-|ʔoka kesh zi oruvi mak|«teka» se corrigió|Corrección de la semana 2: teka ya no significa tierra
+afirmativa|Su planeta tiene agua.|no_aprobada|-|-|«tener»|El verbo tener no está en el manual
+afirmativa|Hola amigos.|rechazada|-|-|«hola»|Palabra desconocida: no se adivina
+negativa|Ellos no quieren paz.|aprobada|iresh parn nuthal|ne lom zi oruvi ilu|-|Negación con prefijo en Kethari y palabra ne en Ozh
+negativa|Ustedes no hablan.|aprobada|ulesh nular|ne tal zi shavi|-|Igual a la señal del día 6 en Ozh salvo la partícula
+negativa|Nosotros no vimos naves.|aprobada|anul kumesh nukorok|ʔoka ne ʔim zi ʔenka gor|-|Negación en pasado
+negativa|Ellos no quieren territorios reclamados.|no_aprobada|iresh tekaesh nuthal|-|«territorio reclamado»|Igual a la señal del día 8 en Kethari; Ozh no tiene la palabra
+negativa|No vimos ninguna nave.|rechazada|-|-|«ninguna»|Frase de la señal del día 4: ninguna no está en la gramática
+pregunta|¿Cuándo vendrán ustedes?|aprobada|kom ulesh vinime ka|venu ʔasur mar shavi wem|-|Igual a la señal del día 5 en Kethari
+pregunta|¿Quién envió el mensaje?|aprobada|sem ombra salok ka|ʔoka ʔadra mar vesh wis|-|Igual a la señal del día 6; quién es el sujeto
+pregunta|¿Es él una criatura?|aprobada|ir yorr mi ka|ʔaha mar oru fen|-|Igual a la señal del día 9 en Kethari
+pregunta|¿Cuándo llegan?|aprobada|kom ulesh vin ka|ʔasur mar shavi wem|-|Sujeto omitido: se entiende ustedes
+pregunta|¿Dónde está su planeta?|aprobada|dor ulesh vael mi ka|ʔaha mar thüm shavi wor|-|Sujeto después del verbo
+pregunta|¿Cuántos ciclos esperan ustedes?|aprobada|kai ulesh lunesh tep ka|ʔabo mar shavi drüm wak|-|Cuántos pregunta la cantidad
+pregunta|¿A quién escuchan ustedes?|aprobada|sem ulesh rhu ka|ʔanem mar shavi wis|-|Igual a la señal del día 9 en Ozh salvo la partícula
+pregunta|cuando llegan las naves|aprobada|kom kumesh vin ka|ʔasur mar gor wem|-|Pregunta sin signos de interrogación
+pregunta|¿Cuándo vendrán sus navez?|aprobada|kom ulesh kumesh vinime ka|venu ʔasur mar gor shavi wem|-|El corrector cambia navez por naves
+pregunta|¿Ustedes no hablan?|aprobada|ulesh nular ka|ne ʔatal mar shavi|-|Pregunta negativa
+pregunta|¿Cuándo llegaron tres naves?|aprobada|kom sel kumesh vinok ka|ʔoka ʔasur mar kru gor wem|-|Número, plural y pasado en una pregunta
+pregunta|¿Van a visitar la tierra?|no_aprobada|-|venu ʔakesh mar shavi mak|«teka» se corrigió|Corrección de la semana 2 en una pregunta
+pregunta|¿Ustedes vienen en paz?|rechazada|-|-|«en»|El manual no tiene preposiciones
+pregunta|¿Por qué vinieron?|rechazada|-|-|«por|El manual no tiene interrogativo para por qué
+pregunta|¿Cuándo enviaro mensajes?|rechazada|-|-|«enviaro»|Error de escritura ambiguo: no se adivina
