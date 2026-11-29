@@ -58,6 +58,17 @@ texto({sujeto_no_deducible, P, N}) ->
 
 % Léxico y números
 
+% Palabras del español que el manual no permite traducir (semana 3).
+texto({preposicion_sin_equivalente, P}) ->
+    f("El manual no dice cómo se expresa «~ts» en Kethari ni en Ozh (no tienen "
+      "preposiciones conocidas). No se inventa: escriba la pregunta sin «~ts».", [P, P]);
+texto({conjuncion_no_soportada, P}) ->
+    f("El sistema traduce una oración a la vez: separe la pregunta en dos, sin «~ts».", [P]);
+texto({adverbio_sin_equivalente, P}) ->
+    f("El manual no tiene palabra para «~ts» en Kethari ni en Ozh. No se inventa.", [P]);
+texto({interrogativo_sin_equivalente, T}) ->
+    f("El manual no tiene palabra interrogativa para «~ts». No se inventa.", [T]);
+
 % Informa cuando un concepto no tiene una palabra equivalente en el idioma.
 texto({sin_equivalencia, L, Concepto, no_esta_en_el_manual_ni_en_las_senales}) ->
     f("No hay palabra en ~ts para «~ts»: no aparece en el manual ni en las "
