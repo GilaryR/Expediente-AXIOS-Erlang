@@ -149,9 +149,37 @@ vamos|forma|
 va|forma|
 vais|forma|
 si|forma|
-antes|forma|
 ninguna|forma|
 ningun|forma|
-nos|forma|
-del|forma|
 ya|forma|
+# Pronombres que se colocan antes del verbo. El rasgo indica
+# con que pronombre personal se relacionan. 
+# Por ejemplo: "ustedes nos escuchan". 
+# (rasgo = pronombre).
+nos|clitico|nosotros
+me|clitico|yo
+te|clitico|tu
+# Preposiciones que no tienen una traducción permitida en el manual.
+# El sistema las reconoce para explicar por que no se pueden traducir.
+de|preposicion|sin_equivalente
+del|preposicion|sin_equivalente
+con|preposicion|sin_equivalente
+en|preposicion|sin_equivalente
+por|preposicion|sin_equivalente
+para|preposicion|sin_equivalente
+desde|preposicion|sin_equivalente
+hacia|preposicion|sin_equivalente
+sin|preposicion|sin_equivalente
+sobre|preposicion|sin_equivalente
+y|conjuncion|
+o|conjuncion|
+pero|conjuncion|
+antes|adverbio|
+despues|adverbio|
+ahora|adverbio|
+ya|adverbio|
+hoy|adverbio|
+manana|adverbio|
+aqui|adverbio|
+alli|adverbio|
+hay|forma|
