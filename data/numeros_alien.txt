@@ -1,0 +1,14 @@
+# Cifras del Manual v0.7 (sección 3.2). Formato: valor|kethari|ozh|fuente
+# Kethari no tiene cifras 6, 7, 8 ni 9 en el manual: se dejan vacías.
+# Decisión del profesor (bitácora semana 2): se usa SOLO esta tabla; los números
+# de las señales que no coinciden con la tabla se reportan como inconsistentes.
+0|vo|zu|manual-0.7
+1|ti|ois|manual-0.7
+2|ra|dav|manual-0.7
+3|sel|kru|manual-0.7
+4|mok|fem|manual-0.7
+5|pai|ulo|manual-0.7
+6||sab|manual-0.7
+7||nir|manual-0.7
+8||tok|manual-0.7
+9||hev|manual-0.7

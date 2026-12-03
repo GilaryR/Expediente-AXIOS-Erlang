@@ -6,3 +6,6 @@ erl_crash.dump
 *.swp
 .DS_Store
 Thumbs.db
+data/axios.dets
+data/axios_test.dets
+ebin/

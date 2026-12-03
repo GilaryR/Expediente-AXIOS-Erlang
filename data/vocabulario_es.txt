@@ -1,0 +1,185 @@
+# Es el diccionario que contiene el vocabulario de palabras 
+# en español utilizado por el corrector ortográfico de AXIOS.
+# 
+# Formato: palabra|categoria|rasgos
+#   pronombre   -> rasgos: persona y número que concuerda con el verbo
+#   posesivo    -> rasgo: pronombre del poseedor
+#   articulo    -> sin rasgos, en este caso, Kethari y Ozh no tienen artículos
+#   interrogativo -> rasgo: palabra base
+#   sustantivo  -> rasgos: lema y número
+#   adjetivo    -> rasgo: lema
+#   forma       -> palabra válida para el corrector, sin papel propio en la gramática
+#
+# Las palabras se escriben ya normalizadas, es decir, en minúsculas y sin tildes.
+
+yo|pronombre|primera,singular
+tu|pronombre|segunda,singular
+usted|pronombre|tercera,singular
+el|pronombre|tercera,singular
+ella|pronombre|tercera,singular
+nosotros|pronombre|primera,plural
+nosotras|pronombre|primera,plural
+ustedes|pronombre|tercera,plural
+ellos|pronombre|tercera,plural
+ellas|pronombre|tercera,plural
+mi|posesivo|yo
+mis|posesivo|yo
+tu|posesivo|tu
+tus|posesivo|tu
+su|posesivo|ustedes
+sus|posesivo|ustedes
+nuestro|posesivo|nosotros
+nuestra|posesivo|nosotros
+nuestros|posesivo|nosotros
+nuestras|posesivo|nosotros
+el|articulo|
+la|articulo|
+los|articulo|
+las|articulo|
+un|articulo|
+una|articulo|
+unos|articulo|
+unas|articulo|
+que|interrogativo|que
+cuando|interrogativo|cuando
+donde|interrogativo|donde
+cuantos|interrogativo|cuantos
+cuantas|interrogativo|cuantos
+quien|interrogativo|quien
+quienes|interrogativo|quien
+no|negacion|
+a|preposicion|
+planeta|sustantivo|planeta,singular
+planetas|sustantivo|planeta,plural
+mundo|sustantivo|mundo,singular
+mundos|sustantivo|mundo,plural
+estrella|sustantivo|estrella,singular
+estrellas|sustantivo|estrella,plural
+tierra|sustantivo|tierra,singular
+tierras|sustantivo|tierra,plural
+territorio|sustantivo|territorio,singular
+territorios|sustantivo|territorio,plural
+agua|sustantivo|agua,singular
+aguas|sustantivo|agua,plural
+nave|sustantivo|nave,singular
+naves|sustantivo|nave,plural
+mensaje|sustantivo|mensaje,singular
+mensajes|sustantivo|mensaje,plural
+paz|sustantivo|paz,singular
+ciclo|sustantivo|ciclo,singular
+ciclos|sustantivo|ciclo,plural
+ano|sustantivo|año,singular
+año|sustantivo|año,singular
+anos|sustantivo|año,plural
+años|sustantivo|año,plural
+luz|sustantivo|luz,singular
+luces|sustantivo|luz,plural
+criatura|sustantivo|criatura,singular
+criaturas|sustantivo|criatura,plural
+hogar|sustantivo|hogar,singular
+hogares|sustantivo|hogar,plural
+reclamado|adjetivo|reclamado
+reclamada|adjetivo|reclamado
+reclamados|adjetivo|reclamado
+reclamadas|adjetivo|reclamado
+ser|forma|
+vivo|forma|
+venir|forma|
+llegar|forma|
+enviar|forma|
+ver|forma|
+querer|forma|
+estar|forma|
+hablar|forma|
+escuchar|forma|
+esperar|forma|
+visitar|forma|
+observar|forma|
+buscar|forma|
+encontrar|forma|
+viajar|forma|
+comer|forma|
+vivir|forma|
+recibir|forma|
+tener|forma|
+hacer|forma|
+decir|forma|
+poder|forma|
+saber|forma|
+esta|forma|
+es|forma|
+son|forma|
+esperan|forma|
+espero|forma|
+espera|forma|
+esperamos|forma|
+esperaremos|forma|
+llego|forma|
+llegan|forma|
+llegaron|forma|
+llegaran|forma|
+envia|forma|
+envio|forma|
+enviaron|forma|
+enviamos|forma|
+vendran|forma|
+vienen|forma|
+viene|forma|
+queremos|forma|
+quieren|forma|
+quiere|forma|
+quiero|forma|
+vimos|forma|
+ven|forma|
+hablan|forma|
+habla|forma|
+escuchamos|forma|
+escuchan|forma|
+escucha|forma|
+escuchas|forma|
+escucho|forma|
+escucharon|forma|
+visitamos|forma|
+visitaron|forma|
+visito|forma|
+van|forma|
+voy|forma|
+vas|forma|
+vamos|forma|
+va|forma|
+vais|forma|
+si|forma|
+ninguna|forma|
+ningun|forma|
+ya|forma|
+# Pronombres que se colocan antes del verbo. El rasgo indica
+# con que pronombre personal se relacionan. 
+# Por ejemplo: "ustedes nos escuchan". 
+# (rasgo = pronombre).
+nos|clitico|nosotros
+me|clitico|yo
+te|clitico|tu
+# Preposiciones que no tienen una traducción permitida en el manual.
+# El sistema las reconoce para explicar por que no se pueden traducir.
+de|preposicion|sin_equivalente
+del|preposicion|sin_equivalente
+con|preposicion|sin_equivalente
+en|preposicion|sin_equivalente
+por|preposicion|sin_equivalente
+para|preposicion|sin_equivalente
+desde|preposicion|sin_equivalente
+hacia|preposicion|sin_equivalente
+sin|preposicion|sin_equivalente
+sobre|preposicion|sin_equivalente
+y|conjuncion|
+o|conjuncion|
+pero|conjuncion|
+antes|adverbio|
+despues|adverbio|
+ahora|adverbio|
+ya|adverbio|
+hoy|adverbio|
+manana|adverbio|
+aqui|adverbio|
+alli|adverbio|
+hay|forma|

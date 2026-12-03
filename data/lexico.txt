@@ -1,0 +1,44 @@
+# Léxico conocido del Manual de decodificación v0.7 (sección 3.1).
+# Formato: espanol|kethari|ozh|categoria
+# - Varias formas alienígenas se separan con coma (la primera es la que se genera).
+# - "-" significa que el manual no da palabra en esa lengua.
+# Este archivo solo se usa para crear la base de datos (axios iniciar).
+yo|an|ʔen|pronombre
+tu|ul|sha|pronombre
+usted|ul|sha|pronombre
+el|ir|oru|pronombre
+ella|ir|oru|pronombre
+nosotros|anul,anir|ʔenka|pronombre
+nosotras|anul,anir|ʔenka|pronombre
+ustedes|ulesh|shavi|pronombre
+ellos|iresh|oruvi|pronombre
+ellas|iresh|oruvi|pronombre
+planeta|vael|thüm|sustantivo
+mundo|vael|thüm|sustantivo
+estrella|sorin|ral|sustantivo
+tierra|teka|mak|sustantivo
+agua|dahl|naʔ|sustantivo
+nave|kum|gor|sustantivo
+mensaje|ombra|vesh|sustantivo
+paz|parn|ilu|sustantivo
+ciclo|lun|drüm|sustantivo
+año|sorlun|drümak|sustantivo
+luz|zett|osk|sustantivo
+criatura|yorr|fen|sustantivo
+hogar|hosk|beth|sustantivo
+venir|vin|sur|verbo
+llegar|vin|sur|verbo
+enviar|sal|dra|verbo
+ver|kor|ʔim|verbo
+querer|thal|lom|verbo
+ser|mi|ha|verbo
+estar|mi|ha|verbo
+hablar|lar|tal|verbo
+escuchar|rhu|nem|verbo
+esperar|tep|bo|verbo
+visitar|dun|kesh|verbo
+que|kel|wu|interrogativo
+cuando|kom|wem|interrogativo
+donde|dor|wor|interrogativo
+cuantos|kai|wak|interrogativo
+quien|sem|wis|interrogativo
